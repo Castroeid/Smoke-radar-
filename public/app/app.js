@@ -279,6 +279,28 @@ let recipeLoadingInterval = null;
 let toastTimer = null;
 let recipeStore = null;
 let recipeAccountClient = null;
+let adminAccountRevision = 0;
+let adminAccountVerified = false;
+
+// Presentation only: the private ChatGPT Space independently enforces access.
+// Keep the owner's email out of the public repository. This digest is not a secret or an authorization token.
+async function updateAdminAccount(user) {
+  const revision = ++adminAccountRevision;
+  adminAccountVerified = false;
+  if (!user?.emailVerified || !user.providerData?.some(provider => provider.providerId === "google.com") || !globalThis.crypto?.subtle) return;
+  try {
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.email.trim().toLowerCase()));
+    const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    if (revision !== adminAccountRevision) return;
+    adminAccountVerified = fingerprint === "b1a3abe9116b57c580e9465ab51e06c6d72bddd2c7e2dc4f6fe6a94f614d5005";
+    renderRecipeAccountScreen();
+  } catch { /* Fail closed; recipe account functionality is unaffected. */ }
+}
+
+function renderAdminDashboardLink() {
+  if (!adminAccountVerified || !state.account.ready || !state.account.user) return "";
+  return `<a class="btn btn-choice" href="https://chatgpt.com/space/page_6b0d58b7566c8191b22bc9bc8b4e626e" target="_blank" rel="noopener noreferrer">${state.lang === "he" ? "🔐 דשבורד אדמין" : "🔐 Admin Dashboard"}</a>`;
+}
 
 el.backBtn.addEventListener("click", () => {
   if (STEPS[currentStep] === "hot") {
@@ -511,6 +533,7 @@ function renderLanding() {
     <button class="btn btn-choice btn-choice-saved" id="openSavedRecipesBtn">${state.lang === "he" ? "המתכונים שלי" : "My Recipes"}</button>
     <a class="app-install-link" href="/app/install.html">${state.lang === "he" ? "התקנת האפליקציה בטלפון" : "Install the app"}</a>
     ${renderRecipeAccount()}
+    ${renderAdminDashboardLink()}
     <details class="app-info">
       <summary>${state.lang === "he" ? "מידע על האפליקציה" : "App information"}</summary>
       <div class="legal-menu">
@@ -2336,6 +2359,7 @@ async function initRecipeAccounts(loadModule = () => import("/app/recipe-account
       ...settings, store: recipeStore, lang: state.lang, signal: controller.signal,
       onUser(user) {
         if (controller.signal.aborted) return;
+        void updateAdminAccount(user);
         if (state.account.user && state.account.user.uid !== user?.uid) {
           // Never leave the previous account's opened recipe visible after logout.
           state.recipe = null; state.shopping = {}; state.shoppingChecks = {}; state.lastOpenedRecipeId = null;
