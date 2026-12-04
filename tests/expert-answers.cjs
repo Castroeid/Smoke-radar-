@@ -50,7 +50,7 @@ test('out-of-scope and clarification responses never create a recipe suggestion'
   assert.match(en.response.body.answer, /meat.*smoking.*grilling/);
 });
 
-test('a short response to a clarification uses prior context but an isolated word after a finished answer does not', async () => {
+test('short replies and one-word follow-up questions use prior context', async () => {
   const history = [{ role: 'user', content: 'איך להכין רוסטביף?' }, { role: 'assistant', content: 'איזה נתח יש לך?' }];
   const output = { kind: 'answer', answer: 'שייטל מתאים לרוסטביף; מה המשקל?', cutId: null, methodId: null };
   const { calls } = await ask({ question: 'שייטל', history }, output);
@@ -58,6 +58,9 @@ test('a short response to a clarification uses prior context but an isolated wor
   assert.deepEqual(calls[0].args.messages.at(-1), { role: 'user', content: 'שייטל' });
   history[1].content = 'פורסים נגד הסיבים.';
   assert.equal((await ask({ question: 'שייטל', history })).response.body.kind, 'clarification');
+  const followUp = await ask({ question: 'למה?', history }, output);
+  assert.deepEqual(followUp.calls[0].args.messages.slice(1), [...history, { role: 'user', content: 'למה?' }]);
+  assert.deepEqual(followUp.response.body, output);
 });
 
 test('provider errors, malformed and empty replies return an explicit unavailable state, never canned advice', async () => {

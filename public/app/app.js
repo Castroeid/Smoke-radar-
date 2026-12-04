@@ -99,11 +99,8 @@ const cutMethodRules = {
 const expertState = {
   question: "",
   loading: false,
-  answer: null,
-  kind: null,
+  error: "",
   history: [],
-  suggestedCutId: null,
-  suggestedMethodId: null,
   returnToStep: "preferences"
 };
 function defaultDietaryPreference(lang) {
@@ -857,34 +854,44 @@ function updateCutHelperText() {
 
 function renderAskExpert() {
   const he = state.lang === "he";
-  const placeholder = he ? "למשל: איך מכינים רוסטביף בתנור?" : "For example: how do I make roast beef?";
+  const latest = expertState.history.at(-1);
+  const placeholder = latest
+    ? (he ? "למשל: ואיך יודעים שזה מוכן?" : "For example: how do I know when it's done?")
+    : (he ? "למשל: איך מכינים רוסטביף בתנור?" : "For example: how do I make roast beef?");
   const titles = he
-    ? { answer: "תשובה לשאלה שלך", clarification: "כדי שאוכל לעזור", out_of_scope: "במה אפשר לעזור כאן", error: "לא התקבלה תשובה" }
-    : { answer: "Your answer", clarification: "A little more detail", out_of_scope: "What I can help with", error: "No answer received" };
-  const canUseRecipe = expertState.kind === "answer" && cutsCatalog.some(c => c.id === expertState.suggestedCutId)
-    && getAllowedMethodsForCut(expertState.suggestedCutId).includes(expertState.suggestedMethodId);
-  const answerHtml = expertState.answer ? `
-    <div class="card" id="expertAnswer" role="status">
-      <h3>${titles[expertState.kind] || titles.answer}</h3>
-      <p class="expert-answer-text">${escapeHotText(expertState.answer)}</p>
+    ? { answer: "תשובה לשאלה שלך", clarification: "כדי שאוכל לעזור", out_of_scope: "במה אפשר לעזור כאן" }
+    : { answer: "Your answer", clarification: "A little more detail", out_of_scope: "What I can help with" };
+  const canUseRecipe = latest?.kind === "answer" && cutsCatalog.some(c => c.id === latest.cutId)
+    && getAllowedMethodsForCut(latest.cutId).includes(latest.methodId);
+
+  el.content.innerHTML = `
+    ${expertState.history.map(turn => `
+      <article class="card" ${turn === latest ? 'id="expertAnswer" tabindex="-1"' : ''}>
+        <h3 class="expert-answer-text">${escapeHotText(turn.question)}</h3>
+        <p class="small">${titles[turn.kind]}</p>
+        <p class="expert-answer-text">${escapeHotText(turn.answer)}</p>
+      </article>
+    `).join("")}
+    <form class="card" id="expertForm" aria-busy="${expertState.loading}">
+      ${latest ? "" : `<p class="small">${he ? "שאלות על בשר, בישול, עישון וגריל." : "Questions about meat, cooking, smoking and grilling."}</p>`}
+      <div class="field">
+        <label for="expertQuestion">${latest ? (he ? "שאלת המשך" : "Follow-up question") : (he ? "מה תרצה לדעת?" : "What would you like to know?")}</label>
+        <input id="expertQuestion" type="text" required maxlength="600" placeholder="${placeholder}" value="${escapeHotText(expertState.question)}" ${expertState.loading ? "disabled" : ""} />
+      </div>
+      <button type="submit" class="btn btn-primary" id="expertSubmitBtn" ${expertState.loading ? "disabled" : ""}>${latest ? (he ? "שלח שאלת המשך" : "Send follow-up") : (he ? "שלח" : "Send")}</button>
+    </form>
+    ${expertState.loading ? renderRecipeLoadingCard(he ? "מכינים תשובה לשאלה שלך..." : "Preparing your answer...") : ""}
+    ${expertState.error ? `<div class="card" id="expertError" role="alert" tabindex="-1">
+      <h3>${he ? "לא התקבלה תשובה" : "No answer received"}</h3>
+      <p>${escapeHotText(expertState.error)}</p>
+    </div>` : ""}
+    ${!expertState.loading && (latest || expertState.error) ? `
       <div class="inline-actions">
-        ${canUseRecipe ? `<button class="btn btn-primary" id="expertUseBtn">${he ? "להכין מתכון על בסיס זה" : "Generate Recipe from This"}</button>` : ""}
+        ${canUseRecipe && !expertState.error ? `<button class="btn btn-ghost" id="expertUseBtn">${he ? "להכין מתכון על בסיס זה" : "Generate Recipe from This"}</button>` : ""}
         <button class="btn btn-ghost" id="expertAnotherBtn">${he ? "שאלה בנושא חדש" : "Ask about a new topic"}</button>
         <button class="btn btn-ghost" id="expertBackBtn">${he ? "חזרה למחולל" : "Back to Generator"}</button>
       </div>
-    </div>` : "";
-
-  el.content.innerHTML = `
-    <form class="card" id="expertForm" aria-busy="${expertState.loading}">
-      <p class="small">${he ? "שאלות על בשר, בישול, עישון וגריל. אפשר גם להמשיך את השאלה הקודמת." : "Questions about meat, cooking, smoking and grilling. You can also follow up on the previous answer."}</p>
-      <div class="field">
-        <label for="expertQuestion">${he ? "מה תרצה לדעת?" : "What would you like to know?"}</label>
-        <input id="expertQuestion" type="text" maxlength="600" placeholder="${placeholder}" value="${escapeHotText(expertState.question)}" ${expertState.loading ? "disabled" : ""} />
-      </div>
-      <button type="submit" class="btn btn-primary" id="expertSubmitBtn" ${expertState.loading ? "disabled" : ""}>${expertState.loading ? (he ? "בודק את השאלה…" : "Considering your question…") : (he ? "שלח" : "Send")}</button>
-    </form>
-    ${expertState.loading ? renderRecipeLoadingCard(he ? "מכינים תשובה לשאלה שלך..." : "Preparing your answer...") : ""}
-    ${answerHtml}
+    ` : ""}
   `;
 
   document.getElementById("expertQuestion")?.addEventListener("input", (event) => {
@@ -894,43 +901,48 @@ function renderAskExpert() {
     event.preventDefault();
     if (expertState.loading) return;
     const q = String(document.getElementById("expertQuestion")?.value || "").trim();
+    if (!q) return;
     expertState.question = q;
     expertState.loading = true;
-    expertState.answer = null;
-    expertState.kind = null;
-    expertState.suggestedCutId = null;
-    expertState.suggestedMethodId = null;
+    expertState.error = "";
     const language = state.lang;
-    const history = [...expertState.history];
+    const history = expertState.history.slice(-2).flatMap(turn => [
+      { role: "user", content: turn.question },
+      { role: "assistant", content: turn.answer }
+    ]);
     renderAskExpert();
     const result = await requestExpertAnswer(q, language, history);
-    expertState.answer = result.answer;
-    expertState.kind = result.kind;
-    expertState.suggestedCutId = result.cutId;
-    expertState.suggestedMethodId = result.methodId;
-    if (result.kind !== "error") expertState.history = [...history, { role: "user", content: q }, { role: "assistant", content: result.answer }].slice(-4);
+    if (result.kind === "error") {
+      expertState.error = result.answer;
+    } else {
+      expertState.history.push({ ...result, question: q });
+      expertState.question = "";
+    }
     expertState.loading = false;
-    if (STEPS[currentStep] === "expert") renderAskExpert();
+    if (STEPS[currentStep] === "expert") {
+      renderAskExpert();
+      const response = document.getElementById(result.kind === "error" ? "expertError" : "expertAnswer");
+      response?.focus({ preventScroll: true });
+      response?.scrollIntoView?.({ block: "nearest" });
+    }
   });
 
   document.getElementById("expertUseBtn")?.addEventListener("click", () => {
     if (!canUseRecipe) return;
-    if (expertState.suggestedCutId) state.preferences.cutId = expertState.suggestedCutId;
-    if (expertState.suggestedMethodId) state.preferences.methodId = expertState.suggestedMethodId;
-    state.preferences.userQuestion = expertState.question || state.preferences.userQuestion;
+    state.preferences.cutId = latest.cutId;
+    state.preferences.methodId = latest.methodId;
+    state.preferences.userQuestion = latest.question;
     state.navigation.askExpertMode = false;
     state.navigation.generatorMode = true;
     currentStep = STEPS.indexOf("preferences");
     render();
   });
   document.getElementById("expertAnotherBtn")?.addEventListener("click", () => {
-    expertState.answer = null;
-    expertState.kind = null;
     expertState.history = [];
     expertState.question = "";
-    expertState.suggestedCutId = null;
-    expertState.suggestedMethodId = null;
+    expertState.error = "";
     renderAskExpert();
+    document.getElementById("expertQuestion")?.focus();
   });
   document.getElementById("expertBackBtn")?.addEventListener("click", () => {
     state.navigation.askExpertMode = false;

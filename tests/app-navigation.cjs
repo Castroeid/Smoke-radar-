@@ -272,20 +272,48 @@ test('expert sends the actual question, distinguishes clarifications, escapes te
     assert.equal(calls[0].body.question, 'שייטל');
     assert.equal(c.d.getElementById('expertUseBtn'), null);
     assert.match(c.d.getElementById('expertAnswer').textContent, /כדי שאוכל לעזור/);
+    assert.equal(c.d.getElementById('expertQuestion').value, '');
+    assert.equal(c.d.querySelector('label[for="expertQuestion"]').textContent, 'שאלת המשך');
+    assert.equal(c.d.getElementById('expertSubmitBtn').textContent, 'שלח שאלת המשך');
+    assert.equal(c.d.getElementById('expertAnswer').nextElementSibling.id, 'expertForm');
     output = { kind: 'answer', answer: 'הכנה במחבת:\nמייבשים <b>את הנתח</b>.', cutId: 'rump', methodId: 'pan_sear' };
     await send('איך מכינים אותו במחבת?');
-    assert.equal(calls[1].body.history[0].content, 'שייטל');
-    assert.match(c.d.querySelector('.expert-answer-text').textContent, /<b>את הנתח<\/b>/);
+    assert.deepEqual(calls[1].body.history, [
+      { role: 'user', content: 'שייטל' },
+      { role: 'assistant', content: 'מה תרצה לדעת על שייטל?' }
+    ]);
+    assert.match(c.d.getElementById('expertAnswer').textContent, /<b>את הנתח<\/b>/);
     assert.equal(c.d.querySelector('#expertAnswer b'), null);
     assert.ok(c.d.getElementById('expertUseBtn'));
+    const conversation = c.d.getElementById('screenContent');
+    assert.match(conversation.textContent, /מה תרצה לדעת על שייטל/);
+    const followUp = 'ואיך יודעים שהוא מוכן?';
+    const fetchAnswer = c.w.fetch;
+    c.w.fetch = async (url, options) => {
+      calls.push({ body: JSON.parse(options.body) });
+      return { ok: false };
+    };
+    await send(followUp);
+    assert.equal(c.d.getElementById('expertQuestion').value, followUp);
+    assert.ok(c.d.getElementById('expertError'));
+    assert.match(c.d.getElementById('expertAnswer').textContent, /הכנה במחבת/);
+    c.w.fetch = fetchAnswer;
+    output = { kind: 'answer', answer: 'בודקים עם מדחום.', cutId: null, methodId: null };
+    await send(followUp);
+    assert.deepEqual(calls[3].body, calls[2].body);
+    assert.deepEqual(calls[3].body.history.map(turn => turn.content), [
+      'שייטל', 'מה תרצה לדעת על שייטל?', 'איך מכינים אותו במחבת?', 'הכנה במחבת:\nמייבשים <b>את הנתח</b>.'
+    ]);
+    assert.match(c.d.getElementById('expertAnswer').textContent, /בודקים עם מדחום/);
+    assert.equal(c.d.getElementById('expertQuestion').value, '');
     c.click('expertAnotherBtn');
     assert.equal(c.d.getElementById('expertQuestion').value, '');
-    assert.equal(c.execute('expertState.history.length'), 0);
+    assert.equal(c.d.getElementById('expertAnswer'), null);
     output = { kind: 'out_of_scope', answer: 'עונה על בשר וגריל בלבד.', cutId: 'picanha', methodId: 'grill' };
     await send('מה מזג האוויר? " onfocus="alert(1)');
     assert.equal(c.d.getElementById('expertQuestion').getAttribute('onfocus'), null);
     assert.equal(c.d.getElementById('expertUseBtn'), null);
-    assert.equal(calls[2].body.history.length, 0);
+    assert.equal(calls[4].body.history.length, 0);
   } finally { c.dom.window.close(); }
 });
 
@@ -302,8 +330,8 @@ test('expert prevents duplicate sends and preserves the question on failure for 
     reject(Error('offline')); await settle(); await settle();
     assert.equal(c.d.getElementById('expertQuestion').value, 'איך מכינים רוסטביף?');
     assert.equal(c.d.getElementById('expertUseBtn'), null);
-    assert.match(c.d.getElementById('expertAnswer').textContent, /לא התקבלה תשובה/);
-    assert.doesNotMatch(c.d.getElementById('expertAnswer').textContent, /פיקניה/);
+    assert.match(c.d.getElementById('expertError').textContent, /לא התקבלה תשובה/);
+    assert.doesNotMatch(c.d.getElementById('expertError').textContent, /פיקניה/);
     assert.equal(c.d.getElementById('expertSubmitBtn').disabled, false);
     assert.equal(c.execute('expertState.history.length'), 0);
   } finally { c.dom.window.close(); }
