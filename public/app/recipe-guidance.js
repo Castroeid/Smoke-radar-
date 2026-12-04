@@ -22,8 +22,41 @@
     braising: { name: "RICARDO — Christina Blais", title: "How to Perfect the Art of Braising", url: "https://www.ricardocuisine.com/en/articles/food-chemistry/643-how-to-perfect-the-art-of-braising" },
     oven: { name: "King Arthur Baking", title: "Recipe Success Guide — preheating", url: "https://www.kingarthurbaking.com/recipes/resources/recipe-success-guide" },
     bbq: { name: "Good Food", title: "Barbecue sauce — simmering technique", url: "https://www.bbcgoodfood.com/recipes/barbecue-sauce" },
-    vinaigrette: { name: "Good Food", title: "Classic vinaigrette — mixing technique", url: "https://www.bbcgoodfood.com/recipes/classic-vinaigrette" }
+    vinaigrette: { name: "Good Food", title: "Classic vinaigrette — mixing technique", url: "https://www.bbcgoodfood.com/recipes/classic-vinaigrette" },
+    smokedRibs: { name: "Weber", title: "Smoked Beef Short Ribs", url: "https://www.weber.com/GB/en/recipes/beef/smoked-beef-short-ribs-with-bourbon-glaze/weber-2513232.html" },
+    picanha: { name: "Weber", title: "Grilled Picanha", url: "https://www.weber.com/FR/fr/recettes/b%C5%93uf/picanha-de-boeuf/weber-2008501.html" },
+    flank: { name: "Weber", title: "Flank Steak with Caramelized Shallots", url: "https://www.weber.com/US/en/recipes/red-meat/flank-steak/weber-2071716.html" },
+    ribeye: { name: "Weber", title: "Classic Rib Eye", url: "https://www.weber.com/US/en/recipes/red-meat/classic-boneless-rib-eye/weber-2389994.html" },
+    reverseSear: { name: "Weber", title: "Grilled Steaks: The Reverse Sear", url: "https://www.weber.com/JP/en/blog/tips-techniques/grilled-steaks-the-reverse-sear/weber-30978.html" },
+    tenderloin: { name: "Beef. It’s What’s For Dinner.", title: "Two Steppin’ Tenderloin", url: "https://www.beefitswhatsfordinner.com/recipes/recipe/3938/two-steppin-tenderloin" },
+    skillet: { name: "Beef. It’s What’s For Dinner.", title: "Skillet Cooking Guidelines", url: "https://www.beefitswhatsfordinner.com/cooking/skillet-cooking-basics/skillet-cooking-time-guidelines" }
   });
+  // These editorial summaries are passed to the model before generation.
+  function recipeReference({ cutId, cut, methodId, method } = {}) {
+    const meat = `${cutId || ""} ${cut || ""}`, heat = methodId || method || "";
+    const smoke = /smok|עישון|מעשנה/i.test(heat);
+    const grill = /grill|bbq|גריל|מנגל/i.test(heat);
+    const pot = /long_cook|brais|stew|קדירה|בישול ארוך/i.test(heat);
+    const oven = /oven|תנור/i.test(heat);
+    const pan = /pan|cast.iron|מחבת/i.test(heat);
+    const brisket = /brisket|בריסקט/i.test(meat), ribs = /short.ribs|asado|אסאדו|שפונדרה/i.test(meat);
+    const chuck = /chuck|אונטרי[יב]|כתף|צוואר/i.test(meat);
+    const lean = /flank|rump|שייטל|פלנק/i.test(meat), filet = /file[tt]|fillet|tenderloin|פילה/i.test(meat);
+    const picanha = /picanha|פיקניה/i.test(meat), strip = /sirloin|striploin|סינטה/i.test(meat);
+    if (brisket && smoke) return ["brisket", "Smoke the brisket intact over low indirect heat. Let the crust set before deciding whether to wrap. Probe the thickest section for tenderness and slice across the grain after resting."];
+    if (ribs && smoke) return ["smokedRibs", "Use thick short ribs over steady indirect smoke. Describe the form and cut direction to order, probe the meat away from bone and, if using a glaze, apply it later. Avoid the whole-brisket trimming and slicing routine."];
+    if (chuck && smoke) return ["chuck", "Treat chuck as a compact roast. Check the tough seams for tenderness and choose slicing or shredding before setting the endpoint."];
+    if (ribs && (pot || oven)) return ["ribs", "Brown thick short ribs and braise them covered in liquid until probe-tender. Use the cut and bone to determine the shape and serving method."];
+    if ((brisket || chuck) && (pot || oven)) return ["braising", brisket ? "Braise the brisket in a single piece when practical and slice across the grain after resting in its juices." : "Brown chuck in batches, then use a gentle covered braise; use the cooking liquid to build the sauce and check that the connective tissue has softened."];
+    if (picanha && (grill || smoke || oven || pan)) return ["picanha", "Keep a useful fat cap and say how to render it over the selected heat without flare-ups. Decide on whole roast versus steaks and give the grain direction for that form."];
+    if (lean && (grill || smoke || oven || pan)) return ["flank", "For this lean, long-grained cut, use a short cook for thin pieces and slice thinly across the visible grain. If smoking, use a brief smoke stage followed by a finish only if the selected equipment can support it; never treat this like brisket."];
+    if (filet && oven) return ["tenderloin", "Use even portions and a controlled roast, checking the small lean center early. Scale the technique to medallions versus a whole fillet."];
+    if ((filet || strip || /ribeye|אנטריקוט/i.test(meat)) && (smoke || /reverse.sear|ריברס/i.test(heat))) return ["reverseSear", "A thick steak gets gentle indirect heat followed by brief high heat when supported by the chosen equipment. For ribeye let the marbled center warm evenly; for striploin render the fat edge; for fillet check the lean center early. Do not import temperatures from the source."];
+    if (pan && (filet || strip || /ribeye|אנטריקוט/i.test(meat))) return ["skillet", filet ? "For lean medallions, sear in batches and check the center early." : strip ? "Render the fat edge before searing the broad faces." : "Account for marbling and manage excess rendered fat while searing the broad faces."];
+    if (/ribeye|אנטריקוט/i.test(meat) && grill) return ["ribeye", "Use the steak thickness to decide between direct grilling alone or a gentler finish; use the marbling and surface browning to drive the sequence."];
+    if (pot) return ["braising", "Brown in batches and maintain a gentle covered simmer; adjust the size of pieces and the readiness cue to the selected cut."];
+    return null;
+  }
   const TIPS = Object.freeze({
     chuck: { source: "chuck", he: "בנתח לבישול ארוך בודקים גם רכות בכמה מקומות. אם השיפוד עדיין נתקל בהתנגדות, ממשיכים בבישול גם כשהזמן המשוער הסתיים.", en: "For a slow-cooking cut, check tenderness in several places. Continue cooking if a probe still meets resistance, even after the estimated time." },
     grillGas: { source: "grillGas", he: "בבישול עקיף מכבים את המבער שמתחת לבשר ומשאירים מקור חום לצדו. סוגרים את מכסה הגריל כדי שהחום יקיף את המזון.", en: "For indirect cooking, turn off the burner below the food and keep heat beside it. Close the grill lid so heat circulates around the food." },
@@ -71,7 +104,12 @@
   const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   function generation(value) {
     if (value?.kind === "guided" && ["basic", "sous_vide"].includes(value.mode)) return { kind: "guided", mode: value.mode };
-    if (!value || value.kind !== "baseline" || !Object.hasOwn(REASONS, value.reason)) return { kind: "ai" };
+    if (!value || value.kind !== "baseline" || !Object.hasOwn(REASONS, value.reason)) {
+      const reference = value?.reference;
+      return value?.kind === "ai" && typeof reference === "string" && Object.hasOwn(SOURCES, reference)
+        ? { kind: "ai", reference }
+        : { kind: "ai" };
+    }
     return { kind: "baseline", reason: value.reason,
       profile: ["braise", "steak", "poultry", "ground"].includes(value.profile) ? value.profile : "steak",
       method: ["oven", "pan", "grill"].includes(value.method) ? value.method : "pan" };
@@ -156,6 +194,7 @@
     return `<details class="recipe-quality"><summary>${he ? "פרטים והערות למתכון" : "Recipe details and notes"}</summary><div class="recipe-quality-content">
       <strong class="recipe-caveat-label">${he ? (g.kind === "baseline" ? "מתכון בסיסי חלופי" : "מתכון עם הערות הכנה") : (g.kind === "baseline" ? "Basic alternative recipe" : "Recipe with preparation notes")}</strong>
       <p>${provenance}</p>
+      ${g.reference ? `<p><strong>${he ? "השראה לשיטת ההכנה" : "Cooking technique inspiration"}</strong> · ${sourceLink(SOURCES[g.reference])}</p>` : ""}
       ${details.length ? `<ul class="recipe-caveats">${details.map(n => `<li><strong>${escape(n.title)}</strong><p>${escape(n.text)}</p></li>`).join("")}</ul>` : ""}
       <h4>${he ? "מה נבדק?" : "What was checked?"}</h4>
         <p>${guided ? (he ? "יש להתאים את הבשר לחיתוך ולציוד המפורטים במתכון ולבצע את בדיקות המוכנות שבשלבים." : "Match the stated cut size and equipment, and follow the readiness checks in the steps.") : he ? "המשקל, עובי הנתח והציוד בפועל עשויים להיות שונים מההנחות במתכון. לכן הזמנים הם הערכה למנה העיקרית בלבד, וצריך לבדוק טמפרטורה ומוכנות בזמן הבישול." : "Actual weight, thickness and equipment may differ from this recipe’s assumptions. Times estimate the main dish only; check temperature and readiness during cooking."}</p>
@@ -167,5 +206,23 @@
       <a href="${guided ? (g.mode === "basic" ? SOURCES.basic.url : SOURCES.sousVide.url) : Quality.SOURCE_URL}" target="_blank" rel="noopener noreferrer">${guided ? (he ? "מקור להנחיות השיטה: " : "Method guidance: ") + (g.mode === "basic" ? "Food Standards Agency" : "Douglas Baldwin") : (he ? "טבלת טמפרטורות לבישול — FoodSafety.gov" : "Cooking temperature chart — FoodSafety.gov")}</a>
     </div></details>`;
   }
-  return { SOURCES, TIPS, generation, effectiveContext, notes, tipFor, stepHTML, reviewHTML };
+  function sourceLink(source) {
+    return `<a href="${escape(source.url)}" target="_blank" rel="noopener noreferrer">${escape(source.name)} · ${escape(source.title)}</a>`;
+  }
+  function mountSourceLibrary(doc) {
+    const button = doc.querySelector("[data-recipe-sources]");
+    const dialog = doc.querySelector("#recipe-sources-dialog");
+    if (!button || !dialog) return;
+    button.addEventListener("click", () => {
+      const he = doc.documentElement.lang === "he";
+      dialog.innerHTML = `<form method="dialog" class="recipe-source-header"><h2 id="recipe-sources-title">${he ? "איך המתכונים נוצרים?" : "How recipes are made"}</h2><button type="submit" autofocus aria-label="${he ? "סגירה" : "Close"}">×</button></form>
+        <p>${he ? "שרת ה־AI מתאים מתכונים לנתח ולשיטת הבישול שבחרתם. כשיש התאמה, הוא מקבל השראה ממתכון שפורסם או ממדריך בישול מתוך הרשימה שבדקנו. ליד המתכון אפשר לראות את מקור ההשראה שנבחר." : "An AI server adapts recipes to your cut and cooking method. When a reference matches, the server uses guidance from a published recipe or cooking guide in this reviewed collection. The selected reference appears in the recipe notes."}</p>
+        <p>${he ? "למסלולים מודרכים ולמתכוני גיבוי יש הוראות מוכנות מראש. מתכונים שנוצרו ב־AI עוברים בדיקות אוטומטיות של שלמות ועקביות. את הגרסאות באפליקציה טרם ניסינו במטבח." : "Guided methods and alternatives use authored instructions. AI recipes go through automated checks for completeness and consistency. The app’s versions have yet to be kitchen-tested."}</p>
+        <h3>${he ? "מקורות לבישול ולבטיחות מזון" : "Cooking and food safety sources"}</h3>
+        <ul>${Object.values(SOURCES).map(source => `<li>${sourceLink(source)}</li>`).join("")}</ul>`;
+      dialog.showModal();
+    });
+  }
+  if (typeof document !== "undefined") mountSourceLibrary(document);
+  return { SOURCES, TIPS, generation, effectiveContext, notes, tipFor, stepHTML, reviewHTML, recipeReference };
 });

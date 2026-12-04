@@ -6,8 +6,10 @@ The collapsed **פרטים והערות למתכון** disclosure preserves the 
 replacement reasons, caveats and explicit statement that the recipe has not been
 kitchen-tested. Every step tip and its source are collapsed independently by default.
 Weight, thickness, equipment, internal temperature and cooking instructions remain
-visible; duplicate metadata cards were removed from the mobile screen. The source links support individual
-tips, not the generated recipe, its quantities, or its overall safety.
+visible; duplicate metadata cards were removed from the mobile screen. A persistent
+information button opens the source catalog. Individual tip links support their
+tips, and new AI recipes can also display the reference that informed the main
+cooking technique.
 
 ## Response policy
 
@@ -39,11 +41,19 @@ preparation reminder. Raw AI chef tips are no longer presented as sourced advice
 
 ## Source collection
 
-`public/app/recipe-guidance.js` contains concise editorial paraphrases and an
-allowlist of source URLs, reviewed 2026-11-24. Matching is deterministic from the
-step action/phase and cut, not a model-generated citation. Tip text is derived
-again from this catalog on reopening; a recipe cannot supply arbitrary links.
-This is a maintained collection, not a claim of a fresh web search per request.
+`public/app/recipe-guidance.js` contains editorial paraphrases and an allowlist of
+source URLs. The server chooses a cooking reference using the cut and method and
+passes the relevant technique summary to the model. For example, smoked brisket
+uses guidance on setting the bark and checking tenderness, smoked short ribs
+emphasize their cut and probe placement, and thick steaks use indirect heat and a
+short sear. The app stores the selected reference ID with the recipe. It resolves
+links from the catalog, including when a recipe is reopened.
+
+Tip selection uses step action, phase and cut. The app derives the tip text and
+link from the same catalog. The collection is maintained in the code and does
+not depend on a fresh web search per request. The sources inform techniques and
+readiness checks. The app's generated quantities and instructions have yet to be
+kitchen-tested.
 
 | Source | Supported tips |
 | --- | --- |

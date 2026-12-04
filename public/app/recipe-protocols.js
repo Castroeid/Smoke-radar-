@@ -15,6 +15,14 @@
   // a hold time to start before the centre has heated. Never scale by servings.
   const BATH_MINUTES = Object.freeze({ 2: 75, 2.5: 90, 3: 105, 4: 120, 5: 150 });
   const names = { rump: ["שייטל", "shaitel / rump"], chuck_roll: ["אונטריב", "untrib / chuck roll"], ribeye: ["אנטריקוט", "ribeye"], brisket: ["בריסקט", "brisket"], asado: ["אסאדו", "short ribs"], picanha: ["פיקניה", "picanha"], sirloin: ["סינטה", "sirloin"], filet: ["פילה", "fillet"], short_ribs: ["שפונדרה", "short ribs"], chuck: ["כתף / צוואר", "chuck"], flank: ["פלנק", "flank"], striploin: ["סינטה", "striploin"], tenderloin: ["פילה", "tenderloin"] };
+  const bonelessNote = /(?<!\S)(?:(?:ללא|בלי) (?:עצם|עצמות)(?![א-ת])|boneless\b|bone[- ]free\b)/gi;
+  function butcherLabel(label, context) {
+    const cut = context.cutId || context.cut || "";
+    if (!/^(?:brisket|flank(?: steak)?|picanha|rump|shaitel(?: \/ rump)?|striploin|sirloin|tenderloin|filet|fillet|chuck_roll|בריסקט|פלנק|פיקניה|שייטל|סינטה|פילה|אונטרי[יב])$/i.test(cut)
+        || /עצם|עצמות|\bbone(?:s|less|[- ]in)\b/i.test(`${context.userQuestion || ""} ${context.cut || ""}`)) return label;
+    return label.replace(/\s*\((?:(?:ללא|בלי) (?:עצם|עצמות)|boneless|bone[- ]free)\)/gi, "")
+      .replace(bonelessNote, "").replace(/\s+/g, " ").replace(/\s+([,.])/g, "$1").trim();
+  }
   const tough = cut => ["brisket", "asado", "short_ribs", "chuck", "chuck_roll"].includes(cut);
   const basicMethods = cut => tough(cut) ? ["long_cook", "oven", "grill", "bbq", "bbq_finish"] : ["pan_sear", "grill", "bbq", "oven"];
   function basicMethodLabel(method, cut, language = "he") {
@@ -51,7 +59,7 @@
     const meatType = { beef: ["בקר", "beef"], lamb: ["טלה", "lamb"], veal: ["עגל", "veal"] }[context.meatType || "beef"];
     const meat = `${names[context.cutId][he ? 0 : 1]} (${meatType[he ? 0 : 1]})`;
     const g = t("גרם", "g"), ml = t("מ״ל", "ml"), tsp = t("כפית", "tsp");
-    const ingredients = [`${weight} ${g} ${meat} ${t("ללא עצם", "boneless")}`, `${n * .25} ${tsp} ${t("מלח שולחן", "table salt")}`, `${n * .125} ${tsp} ${t("פלפל שחור", "black pepper")}`, `${n * 5} ${ml} ${t("שמן זית", "olive oil")}`];
+    const ingredients = [butcherLabel(`${weight} ${g} ${meat} ${t("ללא עצם", "boneless")}`, { cutId: context.cutId }), `${n * .25} ${tsp} ${t("מלח שולחן", "table salt")}`, `${n * .125} ${tsp} ${t("פלפל שחור", "black pepper")}`, `${n * 5} ${ml} ${t("שמן זית", "olive oil")}`];
     const flavor = context.flavorId || "classic";
     const seasonings = {
       smoky: ["פפריקה מעושנת", "smoked paprika"], spicy: ["פפריקה חריפה", "hot paprika"],
@@ -173,9 +181,15 @@
     if (!expected || !main) return false;
     // An equipment flag alone cannot disable temperature checks. Only the exact
     // authored instructions, schedule and assumptions qualify for these paths.
-    for (const key of ["ingredients", "steps", "step_timing", "equipment"]) if (JSON.stringify(main[key]) !== JSON.stringify(expected[key])) return false;
+    const actualIngredients = Array.isArray(main.ingredients) ? [...main.ingredients] : [];
+    const oldLabel = `${expected.ingredients[0]} ${expected.metadata.cooking_language === "he" ? "ללא עצם" : "boneless"}`;
+    if (actualIngredients[0] === oldLabel && butcherLabel(oldLabel, { cutId: context.cutId }) === expected.ingredients[0]) {
+      actualIngredients[0] = expected.ingredients[0];
+    }
+    if (JSON.stringify(actualIngredients) !== JSON.stringify(expected.ingredients)) return false;
+    for (const key of ["steps", "step_timing", "equipment"]) if (JSON.stringify(main[key]) !== JSON.stringify(expected[key])) return false;
     for (const [key, value] of Object.entries(expected.metadata)) if (String(main.metadata?.[key]) !== String(value)) return false;
     return main.metadata?.target_internal_c == null;
   }
-  return { SOURCES, THICKNESSES, BATH_MINUTES, cutLabel: (id, lang) => names[id]?.[lang === "en" ? 1 : 0], tough, basicMethods, basicMethodLabel, basicMethodHelp, requested, createMain, matches };
+  return { SOURCES, THICKNESSES, BATH_MINUTES, cutLabel: (id, lang) => names[id]?.[lang === "en" ? 1 : 0], butcherLabel, tough, basicMethods, basicMethodLabel, basicMethodHelp, requested, createMain, matches };
 });

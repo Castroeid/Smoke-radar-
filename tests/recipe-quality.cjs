@@ -2,6 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const Quality = require("../public/app/recipe-quality.js");
 const Store = require("../public/app/recipe-store.js");
+const Guidance = require("../public/app/recipe-guidance.js");
+const Protocols = require("../public/app/recipe-protocols.js");
 const { createRecipeHandler, requestContext } = require("../lib/recipe-generation.js");
 const fixture = require("./fixtures/recipe.cjs");
 const context = { language: "he", servings: 4, meatType: "beef", dietaryPreference: "kosher" };
@@ -152,6 +154,42 @@ test("structured model output is validated and returned in the existing client r
   assert.deepEqual(response.body.structuredRecipe.main.step_timing, fixture().main.step_timing);
   assert.equal(calls[0].response_format.type, "json_schema");
   assert.equal(calls[0].response_format.json_schema.strict, true);
+});
+
+test("editorial technique is selected before generation and survives saving without model URLs", async () => {
+  const query = { cutId: "brisket", methodId: "smoking" };
+  const r = fixture();
+  r.main.title = "בריסקט ללא עצם מעושן";
+  r.main.ingredients[0] += " בלי עצם";
+  r.main.description = "https://example.invalid/recipe";
+  const clean = structuredClone(r);
+  clean.main.description = "מתכון לבדיקה";
+  const { response, calls } = await run([r, clean], query);
+  assert.match(calls[0].messages[0].content, /Let the crust set/);
+  assert.match(calls[1].messages.at(-1).content, /remove URLs/);
+  const recipe = response.body.structuredRecipe;
+  assert.deepEqual(recipe.generation, { kind: "ai", reference: "brisket" });
+  assert.equal(recipe.main.ingredients[0], "1000 גרם בריסקט");
+  assert.equal(recipe.main.title, "בריסקט מעושן");
+  const saved = Store.normalize({ id: "sources", title: recipe.main.title, ...recipe, preferences: query });
+  assert.match(Guidance.reviewHTML(saved, query, "he"), /beginner-brisket/);
+  assert.equal(Guidance.recipeReference({ cutId: "short_ribs", methodId: "smoking" })[0], "smokedRibs");
+  assert.equal(Guidance.recipeReference({ cutId: "short_ribs", methodId: "oven" })[0], "ribs");
+  assert.equal(Guidance.recipeReference({ cutId: "ribeye", methodId: "smoking" })[0], "reverseSear");
+  assert.deepEqual(Guidance.generation({ kind: "ai", reference: "https://example.invalid" }), { kind: "ai" });
+});
+
+test("butcher names retain meaningful bone choices and existing guided recipes keep passing", () => {
+  assert.equal(Protocols.butcherLabel("500 g boneless picanha", { cutId: "picanha" }), "500 g picanha");
+  assert.equal(Protocols.butcherLabel("500 g boneless short ribs", { cutId: "short_ribs" }), "500 g boneless short ribs");
+  assert.equal(Protocols.butcherLabel("500 גרם פיקניה ללא עצם", { cutId: "picanha", userQuestion: "בלי עצם" }), "500 גרם פיקניה ללא עצם");
+  const guided = { language: "en", cutId: "picanha", methodId: "sous_vide", servings: 4 };
+  const main = Protocols.createMain(guided);
+  assert.doesNotMatch(main.ingredients[0], /boneless/);
+  main.ingredients[0] += " boneless";
+  assert.equal(Protocols.matches(main, guided), true);
+  main.ingredients[0] += " boneless";
+  assert.equal(Protocols.matches(main, guided), false);
 });
 
 test("malformed output gets one bounded repair, then a clearly identified complete alternative", async () => {

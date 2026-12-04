@@ -7,6 +7,27 @@ const Guidance = require("../public/app/recipe-guidance.js");
 const Fallback = require("../public/app/recipe-fallback.js");
 const fixture = require("./fixtures/recipe.cjs");
 
+test("both web entry points expose a persistent source button and open the localized catalog", () => {
+  for (const page of ["public/index.html", "public/app/index.html"]) {
+    const html = fs.readFileSync(page, "utf8");
+    assert.match(html, /<button[^>]+data-recipe-sources[^>]+aria-haspopup="dialog"/);
+    assert.match(html, /<dialog[^>]+id="recipe-sources-dialog"/);
+  }
+  let click, opened = 0;
+  const button = { addEventListener(event, handler) { assert.equal(event, "click"); click = handler; } };
+  const dialog = { showModal() { opened++; } };
+  const document = { documentElement: { lang: "he" }, querySelector: selector => selector === "[data-recipe-sources]" ? button : dialog };
+  vm.runInNewContext(fs.readFileSync("public/app/recipe-guidance.js", "utf8"), { document, window: { RecipeQuality: Quality } });
+  click();
+  assert.match(dialog.innerHTML, /שרת ה־AI/);
+  assert.match(dialog.innerHTML, /method="dialog"/);
+  assert.match(dialog.innerHTML, /beginner-brisket/);
+  document.documentElement.lang = "en";
+  click();
+  assert.match(dialog.innerHTML, /How recipes are made/);
+  assert.equal(opened, 2);
+});
+
 test("baseline families remain complete across serving counts, languages and requested methods", () => {
   for (const meatType of ["beef", "lamb", "veal", "chicken", "ground beef"]) {
     for (const cutId of ["ribeye", "brisket", "asado", "chuck", "picanha"]) {

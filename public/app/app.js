@@ -1187,13 +1187,15 @@ function renderRecipe() {
 
 function buildShoppingList(recipe) {
   const mainIng = recipe?.main?.ingredients || [];
+  const isMeat = (line, index) => (index === 0 && recipe?.recipeVersion === RecipeQuality.VERSION)
+    || /beef|lamb|veal|בקר|טלה|עגל|meat|rib|steak|brisket|rump|chuck|פיקניה|בשר|נתח|אנטריקוט|שייטל|אונטריב|אונטרייב|פילה/i.test(line);
   const sauces = normalizeSubRecipes(recipe?.sauces, "sauce").flatMap((s) => s.ingredients);
   const sides = normalizeSubRecipes(recipe?.sides, "side").flatMap((s) => s.ingredients);
   const drinks = (recipe?.drinkPairings || []).map((d) => d.name).filter(Boolean);
 
   return {
-    meat: mainIng.filter((i) => /beef|lamb|veal|בקר|טלה|עגל|meat|rib|steak|brisket|rump|chuck|פיקניה|בשר|נתח|אנטריקוט|שייטל|אונטריב|אונטרייב|פילה/i.test(i)),
-    seasoning: mainIng.filter((i) => !/beef|lamb|veal|בקר|טלה|עגל|meat|rib|steak|brisket|rump|chuck|פיקניה|בשר|נתח|אנטריקוט|שייטל|אונטריב|אונטרייב|פילה/i.test(i)),
+    meat: mainIng.filter(isMeat),
+    seasoning: mainIng.filter((line, index) => !isMeat(line, index)),
     sauceIngredients: [...new Set(sauces)],
     sideIngredients: [...new Set(sides)],
     drinks: [...new Set(drinks)]
