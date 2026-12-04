@@ -8,7 +8,6 @@ const INTRO_FINAL_HOLD_MS = 850;
 
 const assetCandidates = {
   appBg: ["/app/assets/app-bg-smoke.jpg.png"],
-  hero: ["/app/assets/hero-steak.jpg.png"],
   hot: ["/app/assets/hot-trends.jpg.png"],
   recipe: ["/app/assets/recipe-bg.jpg.png"],
   butcher: ["/app/assets/butcher-map-bg.jpg.png"]
@@ -111,10 +110,6 @@ const copy = {
   he: {
     dir: "rtl",
     brand: "🔥 Smoke Radar",
-    landingTitle: "מה בא לך להכין היום?",
-    landingSubtitle: "האפליקציה שבוחרת עבורך מה חם, מה לבשל, ואיפה לקנות.",
-    hotAction: "🌡️ מה חם עכשיו",
-    knowAction: "🥩 יש לי נתח, צור לי מתכון מתאים",
     next: "המשך",
     finish: "סיום",
     back: "חזרה",
@@ -142,7 +137,7 @@ const copy = {
     titles: {
       landing: "מה בא לך להכין היום?",
       saved: "המתכונים שלי",
-      hot: "מה חם היום",
+      hot: "מה חם עכשיו",
       cutPhoto: "זיהוי נתח מתמונה",
       preferences: "מה לבשל",
       cook: "Smart Cooking Mode™",
@@ -156,10 +151,6 @@ const copy = {
   en: {
     dir: "ltr",
     brand: "🔥 Smoke Radar",
-    landingTitle: "What do you want to cook today?",
-    landingSubtitle: "A premium flow from trends to recipe to butcher map.",
-    hotAction: "🌡️ What’s Hot Now",
-    knowAction: "🥩 I Know What I Want",
     next: "Next",
     finish: "Finish",
     back: "Back",
@@ -366,9 +357,8 @@ async function findFirstExistingAsset(candidates = []) {
 }
 
 async function applyResolvedAssets() {
-  const [appBg, hero, hot, recipe, butcher] = await Promise.all([
+  const [appBg, hot, recipe, butcher] = await Promise.all([
     findFirstExistingAsset(assetCandidates.appBg),
-    findFirstExistingAsset(assetCandidates.hero),
     findFirstExistingAsset(assetCandidates.hot),
     findFirstExistingAsset(assetCandidates.recipe),
     findFirstExistingAsset(assetCandidates.butcher)
@@ -376,7 +366,6 @@ async function applyResolvedAssets() {
 
   const root = document.documentElement;
   if (appBg) root.style.setProperty("--asset-app-bg", `url('${appBg}')`);
-  if (hero) root.style.setProperty("--asset-hero", `url('${hero}')`);
   if (hot) root.style.setProperty("--asset-hot", `url('${hot}')`);
   if (recipe) root.style.setProperty("--asset-recipe", `url('${recipe}')`);
   if (butcher) root.style.setProperty("--asset-butcher", `url('${butcher}')`);
@@ -392,7 +381,7 @@ function render() {
   document.documentElement.lang = state.lang;
   document.documentElement.dir = t("dir");
   el.appRoot.dataset.step = step;
-  el.title.textContent = step === "landing" ? "" : t(`titles.${step}`);
+  el.title.textContent = t(`titles.${step}`);
   el.subtitle.textContent = "";
   el.header.classList.toggle("landing-minimal", step === "landing" || step === "saved" || step === "hot");
   el.homeBtn.textContent = state.lang === "he" ? "בית" : "Home";
@@ -513,25 +502,41 @@ function stopOpeningExperience() {
 }
 
 function renderLanding() {
+  const he = state.lang === "he";
   const latest = state.savedRecipes[0];
+  const topic = state.hotError ? null : state.hotList[0];
+  const radarHint = topic
+    ? `${escapeHotText(topic.labels[state.lang])} · ${topic.count} ${he ? "סרטונים" : "videos"}`
+    : (he ? "סרטונים לפי נתח ושיטת הכנה" : "Videos by cut and cooking method");
   el.content.innerHTML = `
-    <div class="hero-card">
-      <h2>${t("landingTitle")}</h2>
-      <p class="small">${t("landingSubtitle")}</p>
+    <div class="home-feature home-feature-recipe">
+      <button type="button" class="home-feature-main" data-choice="feel">
+        <strong>${he ? "יש לי נתח במקרר" : "I have a cut of meat"}</strong>
+        <span class="home-action-link">${he ? "צור לי מתכון" : "Create a recipe"}</span>
+      </button>
+      <button type="button" class="home-secondary" id="openCutPhotoBtn">${t("titles.cutPhoto")}</button>
     </div>
-    <button class="btn btn-choice btn-choice-hot" data-choice="hot">${t("hotAction")}</button>
-    <button class="btn btn-choice btn-choice-know" data-choice="feel">${t("knowAction")}</button>
-    <button class="btn btn-choice" id="openCutPhotoBtn">${state.lang === "he" ? "📷 זיהוי נתח מתמונה" : "📷 Identify a cut from a photo"}</button>
-    <button class="btn btn-choice" id="openButchersBtn">${state.lang === "he" ? "📍 מצא קצבייה לידי" : "📍 Find a butcher near me"}</button>
-    ${butcherGuideEntry(true)}
-    <button type="button" class="btn btn-choice" id="openExpertBtn"><span aria-hidden="true">💬</span> ${t("titles.expert")}</button>
+    <div class="home-feature home-feature-butcher">
+      <button type="button" class="home-feature-main" id="openButchersBtn">
+        <strong>${he ? "בדרך לקצבייה" : "At the butcher’s"}</strong>
+        <span class="home-action-link">${he ? "מצא קצבייה לידי" : "Find a butcher near me"}</span>
+      </button>
+      ${butcherGuideEntry(true)}
+    </div>
+    <button type="button" class="home-row home-expert" id="openExpertBtn">
+      <span class="home-icon home-chat-icon" aria-hidden="true">?</span>
+      <span><strong>${t("titles.expert")}</strong><small>${he ? "שאלות על בשר, גריל ועישון" : "Questions about meat, grilling and smoking"}</small></span>
+    </button>
     ${latest ? `
-      <div class="card last-recipe-prompt">
-        <p>${state.lang === "he" ? "להמשיך מהמתכון האחרון?" : "Continue your last recipe?"}</p>
-        <button class="btn btn-ghost" id="openLastRecipeBtn">${state.lang === "he" ? "פתח מתכון אחרון" : "Open Last Recipe"}</button>
-      </div>
-    ` : ""}
-    <button class="btn btn-choice btn-choice-saved" id="openSavedRecipesBtn">${state.lang === "he" ? "המתכונים שלי" : "My Recipes"}</button>
+      <button type="button" class="home-row" id="openLastRecipeBtn">
+        <img class="home-row-thumb" src="${recipeThumbnailForCut(latest.preferences?.cutId)}" alt="" loading="lazy" />
+        <span><small>${he ? "המשך מהמתכון האחרון" : "Continue your last recipe"}</small><strong dir="auto">${escapeHotText(latest.title || (he ? "מתכון שמור" : "Saved recipe"))}</strong></span>
+      </button>` : ""}
+    <button type="button" class="home-row" data-choice="hot">
+      <span class="home-icon home-radar-icon" aria-hidden="true"></span>
+      <span><strong>${t("titles.hot")}</strong><small>${radarHint}</small></span>
+    </button>
+    <button type="button" class="home-collection" id="openSavedRecipesBtn">${t("titles.saved")}</button>
     <a class="app-install-link" href="/app/install.html">${state.lang === "he" ? "התקנת האפליקציה בטלפון" : "Install the app"}</a>
     ${renderRecipeAccount()}
     ${renderAdminDashboardLink()}
@@ -546,7 +551,6 @@ function renderLanding() {
         <p class="small footer-note">© 2026 Smoke Radar. All rights reserved.</p>
       </div>
     </details>
-    <div class="chips">${cutsCatalog.slice(0, 6).map((cut) => `<span class="chip">${cut.labels[state.lang]}</span>`).join("")}</div>
   `;
 
   el.content.querySelectorAll("[data-choice]").forEach((btn) => {
