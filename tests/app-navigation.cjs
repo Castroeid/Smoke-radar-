@@ -239,6 +239,11 @@ test('saved recipes return to their entry screen through shopping and butcher ro
 test('expert back respects its entry screen and a late expert answer cannot replace home', { skip: !JSDOM }, async () => {
   const c = await setup();
   try {
+    assert.match(c.d.getElementById('openExpertBtn').textContent, /שאל את המומחה/);
+    c.click('openExpertBtn'); assert.equal(c.screen(), 'expert');
+    assert.ok(c.d.getElementById('expertQuestion'));
+    assert.ok(c.d.getElementById('nextBtn').classList.contains('hidden'));
+    c.click('backBtn'); assert.equal(c.screen(), 'landing');
     c.d.querySelector('[data-choice="feel"]').click();
     c.click('toExpertBtn'); assert.equal(c.screen(), 'expert');
     c.click('backBtn'); assert.equal(c.screen(), 'preferences');
@@ -246,7 +251,7 @@ test('expert back respects its entry screen and a late expert answer cannot repl
     c.click('cookExpertBtn');
     c.click('backBtn'); assert.equal(c.screen(), 'cook');
     c.click('homeBtn');
-    c.d.querySelector('[data-choice="feel"]').click(); c.click('toExpertBtn');
+    c.click('openExpertBtn');
     let finishAnswer;
     c.w.fetch = () => new Promise(resolve => { finishAnswer = () => resolve({ ok: true, json: async () => ({ kind: 'answer', answer: 'קדירה מתאימה לבישול ממושך.', cutId: null, methodId: null }) }); });
     c.d.getElementById('expertQuestion').value = 'איזה בשר מתאים לקדירה?';
@@ -256,6 +261,10 @@ test('expert back respects its entry screen and a late expert answer cannot repl
     assert.equal(c.screen(), 'landing');
     assert.ok(c.d.querySelector('[data-choice="feel"]'));
     assert.equal(c.d.getElementById('expertQuestion'), null);
+    c.click('openExpertBtn');
+    assert.match(c.d.getElementById('expertAnswer').textContent, /קדירה/);
+    assert.equal(c.d.getElementById('expertBackBtn').textContent, 'חזרה למסך הבית');
+    c.click('expertBackBtn'); assert.equal(c.screen(), 'landing');
   } finally { c.dom.window.close(); }
 });
 

@@ -118,6 +118,7 @@ const copy = {
     next: "המשך",
     finish: "סיום",
     back: "חזרה",
+    backHome: "חזרה למסך הבית",
     loadingMessages: [
       "מנתחים את הנתונים...",
       "מחפשים השראה חמה 🔥",
@@ -145,7 +146,7 @@ const copy = {
       cutPhoto: "זיהוי נתח מתמונה",
       preferences: "מה לבשל",
       cook: "Smart Cooking Mode™",
-      expert: "שאל את המומחים",
+      expert: "שאל את המומחה",
       recipe: "מתכון מלא",
       shopping: "רשימת קניות",
       butcher: "Butcher Radar™",
@@ -162,6 +163,7 @@ const copy = {
     next: "Next",
     finish: "Finish",
     back: "Back",
+    backHome: "Back to home",
     loadingMessages: [
       "Analyzing trends...",
       "Finding something hot 🔥",
@@ -189,7 +191,7 @@ const copy = {
       cutPhoto: "Identify a meat cut",
       preferences: "What to cook",
       cook: "Smart Cooking Mode™",
-      expert: "Ask the Experts",
+      expert: "Ask the Expert",
       recipe: "Cooking Guide",
       shopping: "Shopping List",
       butcher: "Butcher Radar™",
@@ -394,7 +396,7 @@ function render() {
   el.subtitle.textContent = "";
   el.header.classList.toggle("landing-minimal", step === "landing" || step === "saved" || step === "hot");
   el.homeBtn.textContent = state.lang === "he" ? "בית" : "Home";
-  el.homeBtn.setAttribute("aria-label", state.lang === "he" ? "חזרה למסך הבית" : "Back to home");
+  el.homeBtn.setAttribute("aria-label", t("backHome"));
   el.homeBtn.hidden = step === "landing";
   el.backBtn.textContent = t("back");
   el.nextBtn.textContent = step === "butcher"
@@ -403,7 +405,8 @@ function render() {
       ? (state.lang === "he" ? "צור מתכון" : "Generate Recipe")
       : t("next");
   el.backBtn.classList.toggle("hidden", currentStep === 0);
-  el.nextBtn.classList.toggle("hidden", step === "landing" || step === "saved" || step === "hot" || step === "butcherGuide" || step === "cutPhoto");
+  const standaloneExpert = step === "expert" && expertState.returnToStep === "landing";
+  el.nextBtn.classList.toggle("hidden", standaloneExpert || step === "landing" || step === "saved" || step === "hot" || step === "butcherGuide" || step === "cutPhoto");
 
   el.content.classList.remove("fade-in");
   void el.content.offsetWidth;
@@ -521,6 +524,7 @@ function renderLanding() {
     <button class="btn btn-choice" id="openCutPhotoBtn">${state.lang === "he" ? "📷 זיהוי נתח מתמונה" : "📷 Identify a cut from a photo"}</button>
     <button class="btn btn-choice" id="openButchersBtn">${state.lang === "he" ? "📍 מצא קצבייה לידי" : "📍 Find a butcher near me"}</button>
     ${butcherGuideEntry(true)}
+    <button type="button" class="btn btn-choice" id="openExpertBtn"><span aria-hidden="true">💬</span> ${t("titles.expert")}</button>
     ${latest ? `
       <div class="card last-recipe-prompt">
         <p>${state.lang === "he" ? "להמשיך מהמתכון האחרון?" : "Continue your last recipe?"}</p>
@@ -561,6 +565,7 @@ function renderLanding() {
     });
   });
 
+  document.getElementById("openExpertBtn").addEventListener("click", openExpert);
   document.getElementById("openCutPhotoBtn").addEventListener("click", () => {
     currentStep = STEPS.indexOf("cutPhoto");
     render();
@@ -757,7 +762,7 @@ function renderPreferences() {
         <label for="userQuestion">${state.lang === "he" ? "בקשה חופשית" : "Custom request"}</label>
         <input id="userQuestion" type="text" maxlength="220" placeholder="${state.lang === "he" ? "שאלה או בקשה מיוחדת? למשל: איזה בשר מתאים לבישול ארוך בקדירה?" : "Any question or special request? Example: what cut works best for long braising?"}" />
       </div>
-      <button type="button" class="btn btn-ghost" id="toExpertBtn">${state.lang === "he" ? "שאל את המומחים" : "Ask the Experts"}</button>
+      <button type="button" class="btn btn-ghost" id="toExpertBtn">${t("titles.expert")}</button>
 
     </div>
   `;
@@ -777,13 +782,7 @@ function renderPreferences() {
   document.getElementById("cutId")?.addEventListener("change", () => { updateCutHelperText(); setupMethodOptions(); updateMethodHelperText(); });
   document.getElementById("methodId")?.addEventListener("change", updateMethodHelperText);
   document.getElementById("equipmentMode")?.addEventListener("change", () => { setupMethodOptions(); updateCutHelperText(); updateMethodHelperText(); });
-  document.getElementById("toExpertBtn")?.addEventListener("click", () => {
-    state.navigation.askExpertMode = true;
-    state.navigation.generatorMode = false;
-    expertState.returnToStep = "preferences";
-    currentStep = STEPS.indexOf("expert");
-    render();
-  });
+  document.getElementById("toExpertBtn")?.addEventListener("click", openExpert);
   document.getElementById("servingsMinus")?.addEventListener("click", () => updateServings(-1, false));
   document.getElementById("servingsPlus")?.addEventListener("click", () => updateServings(1, false));
 }
@@ -852,6 +851,15 @@ function updateCutHelperText() {
 }
 
 
+function openExpert() {
+  expertState.returnToStep = STEPS[currentStep];
+  state.navigation.askExpertMode = true;
+  state.navigation.generatorMode = false;
+  currentStep = STEPS.indexOf("expert");
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
 function renderAskExpert() {
   const he = state.lang === "he";
   const latest = expertState.history.at(-1);
@@ -889,7 +897,7 @@ function renderAskExpert() {
       <div class="inline-actions">
         ${canUseRecipe && !expertState.error ? `<button class="btn btn-ghost" id="expertUseBtn">${he ? "להכין מתכון על בסיס זה" : "Generate Recipe from This"}</button>` : ""}
         <button class="btn btn-ghost" id="expertAnotherBtn">${he ? "שאלה בנושא חדש" : "Ask about a new topic"}</button>
-        <button class="btn btn-ghost" id="expertBackBtn">${he ? "חזרה למחולל" : "Back to Generator"}</button>
+        <button class="btn btn-ghost" id="expertBackBtn">${expertState.returnToStep === "landing" ? t("backHome") : he ? "חזרה למחולל" : "Back to Generator"}</button>
       </div>
     ` : ""}
   `;
@@ -990,7 +998,7 @@ function renderCookIdeas() {
       <h3 class="cook-mode-title">${state.lang === "he" ? "Smart Cooking Mode™" : "Smart Cooking Mode™"}</h3>
       <p class="small">${state.lang === "he" ? "בחר סגנון בישול והמשך למתכון מותאם." : "Choose your cooking style and continue to a tailored recipe."}</p>
     </div>
-    <button class="btn btn-ghost" id="cookExpertBtn">${state.lang === "he" ? "שאל את המומחים" : "Ask the Experts"}</button>
+    <button class="btn btn-ghost" id="cookExpertBtn">${t("titles.expert")}</button>
     ${state.mealIdeas.map((idea, idx) => `
       <button class="btn btn-choice ${state.selectedMealIdea === idx ? "active" : ""}" data-idea="${idx}">
         <strong>${idea.title}</strong>
@@ -998,13 +1006,7 @@ function renderCookIdeas() {
       </button>`).join("")}
   `;
 
-  document.getElementById("cookExpertBtn")?.addEventListener("click", () => {
-    state.navigation.askExpertMode = true;
-    state.navigation.generatorMode = false;
-    expertState.returnToStep = "cook";
-    currentStep = STEPS.indexOf("expert");
-    render();
-  });
+  document.getElementById("cookExpertBtn")?.addEventListener("click", openExpert);
 
   el.content.querySelectorAll("[data-idea]").forEach((btn) => {
     btn.addEventListener("click", () => {
