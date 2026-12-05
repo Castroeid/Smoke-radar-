@@ -338,7 +338,7 @@ async function refreshCurrentScreen() {
   if (step === "cutPhoto") {
     // Keep the selected photo and result; only Analyze sends a new paid request.
     closeCutPhoto?.refresh?.();
-  } else if (["landing", "saved"].includes(step) && recipeStore && state.account.user &&
+  } else if (["landing", "saved"].includes(step) && recipeStore &&
     !state.account.loading && !state.account.busy && !state.account.initializing) {
     await recipeStore.refresh();
     return;
