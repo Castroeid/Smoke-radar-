@@ -1,4 +1,4 @@
-const STEPS = ["landing", "saved", "hot", "preferences", "expert", "cook", "recipe", "shopping", "butcher", "butcherGuide", "cutPhoto"];
+const STEPS = ["landing", "saved", "hot", "preferences", "expert", "cook", "recipe", "shopping", "butcher", "butcherGuide", "cutPhoto", "admin"];
 let currentStep = new URLSearchParams(window.location.search).get("screen") === "cut-photo" ? STEPS.indexOf("cutPhoto") : 0;
 let closeCutPhoto = null;
 const SAVED_RECIPES_KEY = "smoke_radar_saved_recipes_v1";
@@ -272,11 +272,13 @@ let recipeAccountClient = null;
 let adminAccountRevision = 0;
 let adminAccountVerified = false;
 
-// Presentation only: the private ChatGPT Space independently enforces access.
+// UI visibility only. The admin API independently verifies the Firebase token.
 // Keep the owner's email out of the public repository. This digest is not a secret or an authorization token.
 async function updateAdminAccount(user) {
   const revision = ++adminAccountRevision;
   adminAccountVerified = false;
+  adminDashboardData = null;
+  if (STEPS[currentStep] === "admin") goHome();
   if (!user?.emailVerified || !user.providerData?.some(provider => provider.providerId === "google.com") || !globalThis.crypto?.subtle) return;
   try {
     const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.email.trim().toLowerCase()));
@@ -287,9 +289,13 @@ async function updateAdminAccount(user) {
   } catch { /* Fail closed; recipe account functionality is unaffected. */ }
 }
 
+let adminDashboardData = null;
+let adminDashboardLoading = false;
+let adminDashboardRequest = 0;
+
 function renderAdminDashboardLink() {
   if (!adminAccountVerified || !state.account.ready || !state.account.user) return "";
-  return `<a class="btn btn-choice" href="https://chatgpt.com/space/page_6b0d58b7566c8191b22bc9bc8b4e626e" target="_blank" rel="noopener noreferrer">${state.lang === "he" ? "🔐 דשבורד אדמין" : "🔐 Admin Dashboard"}</a>`;
+  return `<button type="button" class="btn btn-choice" id="openAdminDashboardBtn">${state.lang === "he" ? "🔐 דשבורד אדמין" : "🔐 Admin Dashboard"}</button>`;
 }
 
 el.backBtn.addEventListener("click", () => {
@@ -381,7 +387,7 @@ function render() {
   document.documentElement.lang = state.lang;
   document.documentElement.dir = t("dir");
   el.appRoot.dataset.step = step;
-  el.title.textContent = t(`titles.${step}`);
+  el.title.textContent = step === "admin" ? (state.lang === "he" ? "דשבורד אדמין" : "Admin Dashboard") : t(`titles.${step}`);
   el.subtitle.textContent = "";
   el.header.classList.toggle("landing-minimal", step === "landing" || step === "saved" || step === "hot");
   el.homeBtn.textContent = state.lang === "he" ? "בית" : "Home";
@@ -395,7 +401,7 @@ function render() {
       : t("next");
   el.backBtn.classList.toggle("hidden", currentStep === 0);
   const standaloneExpert = step === "expert" && expertState.returnToStep === "landing";
-  el.nextBtn.classList.toggle("hidden", standaloneExpert || step === "landing" || step === "saved" || step === "hot" || step === "butcherGuide" || step === "cutPhoto");
+  el.nextBtn.classList.toggle("hidden", standaloneExpert || step === "landing" || step === "saved" || step === "hot" || step === "butcherGuide" || step === "cutPhoto" || step === "admin");
 
   el.content.classList.remove("fade-in");
   void el.content.offsetWidth;
@@ -416,6 +422,7 @@ function render() {
     });
     return;
   }
+  if (step === "admin") return renderAdminDashboard();
   if (step === "landing") return renderLanding();
   if (step === "saved") return renderSavedRecipes();
   if (step === "hot") return renderHotNow();
@@ -426,6 +433,59 @@ function render() {
   if (step === "shopping") return renderShopping();
   if (step === "butcher") return renderButchers();
   if (step === "butcherGuide") return renderButcherGuide();
+}
+
+async function refreshAdminDashboard() {
+  if (!adminAccountVerified || !state.account.user || !recipeAccountClient) return;
+  const revision = adminAccountRevision, request = ++adminDashboardRequest;
+  adminDashboardLoading = true;
+  if (STEPS[currentStep] === "admin") renderAdminDashboard();
+  try {
+    const token = await recipeAccountClient.adminToken();
+    if (!token) throw new Error("no-token");
+    const response = await fetch("/api/admin-dashboard", {headers:{Authorization:"Bearer "+token},cache:"no-store"});
+    if (!response.ok) throw new Error("request-failed");
+    const data = await response.json();
+    if (revision === adminAccountRevision && request === adminDashboardRequest) adminDashboardData = data;
+  } catch {
+    if (revision === adminAccountRevision && request === adminDashboardRequest) adminDashboardData = adminDashboardData?.metrics ? {...adminDashboardData,status:"stale"} : {status:"unavailable"};
+  } finally {
+    if (request === adminDashboardRequest) {
+      adminDashboardLoading = false;
+      if (revision === adminAccountRevision && STEPS[currentStep] === "admin") renderAdminDashboard();
+    }
+  }
+}
+
+function renderAdminDashboard() {
+  if (!adminAccountVerified || !state.account.user) { goHome(); return; }
+  const he = state.lang === "he", d = adminDashboardData;
+  const tr = (a,b) => he ? a : b;
+  const esc = value => escapeHotText(String(value ?? "—"));
+  const date = value => { const dt = new Date(value); return value && Number.isFinite(dt.getTime()) ? new Intl.DateTimeFormat(he?"he-IL":"en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jerusalem"}).format(dt) : "—"; };
+  const metric = (key,label) => {
+    const m = d?.metrics?.[key];
+    return '<div class="admin-kpi"><span>'+label+'</span><strong>'+esc(m?.value)+'</strong><small>'+tr("שבוע קודם: ","Prior week: ")+esc(m?.previous)+'</small></div>';
+  };
+  const status = adminDashboardLoading ? tr("מעדכן נתונים…","Refreshing…") : d?.status === "ok" ? tr("נתוני PostHog אומתו","PostHog data verified") : d?.status === "stale" ? tr("לא ניתן לרענן — מוצגת מדידה קודמת","Refresh failed — prior data shown") : d?.status === "not_configured" ? tr("חיבור הקריאה ל-PostHog טרם הוגדר בשרת","PostHog server read access is not configured") : tr("נתונים אינם זמינים כרגע","Data is currently unavailable");
+  el.content.innerHTML = '<section class="card admin-dashboard" dir="'+(he?"rtl":"ltr")+'">'+
+    '<header class="admin-brand"><img src="/app/icons/icon-192.png" alt="" width="56" height="56"><div><strong>SMOKE RADAR</strong><p>'+tr("מרכז ניהול ובקרה","Admin control center")+'</p></div></header>'+
+    '<p class="small" role="status">'+esc(status)+'</p><p class="small">'+tr("עדכון נתונים אחרון: ","Last verified: ")+esc(date(d?.checkedAt))+'</p>'+
+    '<p class="small" dir="auto">'+tr("תקופה (UTC): ","Period (UTC): ")+esc(d?.period?.from)+' – '+esc(d?.period?.to)+'</p>'+
+    '<div class="admin-kpis">'+metric("visitors",tr("מבקרים באתר","Site visitors"))+metric("sessions",tr("ביקורים","Sessions"))+metric("views",tr("צפיות","Page views"))+'</div>'+
+    '<p class="small">'+tr("המדדים מתייחסים לאתר; כיסוי המדידה באפליקציה וסינון האדמין טרם אומתו. לא מוצג אפס עבור נתון חסר.","Metrics cover the website; app coverage and owner exclusion are not verified. Missing values are not shown as zero.")+'</p>'+
+    '<h3>'+tr("שימוש בפיצ׳רים מרכזיים","Core feature usage")+'</h3><div class="admin-features">'+[tr("חולל מתכון","Recipe generator"),tr("מצא קצבייה","Butcher finder"),tr("מה לשאול את הקצב","Butcher guide"),tr("שאל את המומחה","Ask the expert"),tr("רדאר טרנדים","Trend radar"),tr("מתכונים שמורים","Saved recipes"),tr("זיהוי נתח","Cut identification")].map(label=>'<div><span>'+label+'</span><small>'+tr("לא זמין","Unavailable")+'</small></div>').join("")+'</div>'+
+    '<button type="button" id="adminRefreshBtn" class="btn btn-ghost" '+(adminDashboardLoading?"disabled":"")+'>'+tr("רענן נתונים","Refresh data")+'</button>'+
+    '<button type="button" id="adminRadarBtn" class="btn btn-ghost">'+tr("פתח רדאר מגמות באפליקציה","Open in-app trend radar")+'</button>'+
+    '<p class="small">'+tr("דוח המחקר האוטומטי המלא עדיין נשמר במרחב העבודה הנפרד.","The full automated research report remains in the separate workspace.")+'</p></section>';
+  document.getElementById("adminRefreshBtn")?.addEventListener("click", refreshAdminDashboard);
+  document.getElementById("adminRadarBtn")?.addEventListener("click", async () => {
+    if (!adminAccountVerified) return;
+    state.selectedHot = null;
+    currentStep = STEPS.indexOf("hot");
+    render();
+    await loadHotNow();
+  });
 }
 
 function renderOpeningStepList() {
@@ -569,6 +629,13 @@ function renderLanding() {
     });
   });
 
+  document.getElementById("openAdminDashboardBtn")?.addEventListener("click", () => {
+    if (!adminAccountVerified || !state.account.user) return;
+    adminDashboardData = null;
+    currentStep = STEPS.indexOf("admin");
+    render();
+    void refreshAdminDashboard();
+  });
   document.getElementById("openExpertBtn").addEventListener("click", openExpert);
   document.getElementById("openCutPhotoBtn").addEventListener("click", () => {
     currentStep = STEPS.indexOf("cutPhoto");
