@@ -56,6 +56,7 @@ export async function connect({ config, providers, store, onUser, lang, signal }
       if (provider === "google") selected.setCustomParameters({ prompt: "select_account" });
       return signInWithPopup(auth, selected);
     },
+    async adminToken() { return auth.currentUser ? auth.currentUser.getIdToken() : null; },
     logout() { return signOut(auth); },
     async deleteAccount() {
       const user = auth.currentUser;
