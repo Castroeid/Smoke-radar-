@@ -280,12 +280,16 @@ async function updateAdminAccount(user) {
   adminAccountVerified = false;
   adminDashboardData = null;
   if (STEPS[currentStep] === "admin") goHome();
-  if (!user?.emailVerified || !user.providerData?.some(provider => provider.providerId === "google.com") || !globalThis.crypto?.subtle) return;
+  if (!user?.emailVerified || !user.providerData?.some(provider => provider.providerId === "google.com") || !globalThis.crypto?.subtle) {
+    window.SmokeAnalytics?.setAdmin(false);
+    return;
+  }
   try {
     const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.email.trim().toLowerCase()));
     const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
     if (revision !== adminAccountRevision) return;
     adminAccountVerified = fingerprint === "b1a3abe9116b57c580e9465ab51e06c6d72bddd2c7e2dc4f6fe6a94f614d5005";
+    window.SmokeAnalytics?.setAdmin(adminAccountVerified);
     renderRecipeAccountScreen();
   } catch { /* Fail closed; recipe account functionality is unaffected. */ }
 }
@@ -293,6 +297,10 @@ async function updateAdminAccount(user) {
 let adminDashboardData = null;
 let adminDashboardLoading = false;
 let adminDashboardRequest = 0;
+// Refresh only while the owner is viewing the dashboard in the foreground.
+window.setInterval(() => {
+  if (STEPS[currentStep] === "admin" && !document.hidden && !adminDashboardLoading) void refreshAdminDashboard();
+}, 60000);
 
 function renderAdminDashboardLink() {
   if (!adminAccountVerified || !state.account.ready || !state.account.user) return "";
@@ -404,6 +412,7 @@ async function applyResolvedAssets() {
 
 function render() {
   const step = STEPS[currentStep];
+  window.SmokeAnalytics?.screen(step);
   if (closeCutPhoto && step !== "cutPhoto") {
     closeCutPhoto();
     closeCutPhoto = null;
@@ -464,7 +473,7 @@ function render() {
 }
 
 async function refreshAdminDashboard() {
-  if (!adminAccountVerified || !state.account.user || !recipeAccountClient) return;
+  if (!adminAccountVerified || !state.account.user || !recipeAccountClient || adminDashboardLoading) return;
   const revision = adminAccountRevision, request = ++adminDashboardRequest;
   adminDashboardLoading = true;
   if (STEPS[currentStep] === "admin") renderAdminDashboard();
@@ -495,16 +504,37 @@ function renderAdminDashboard() {
     const m = d?.metrics?.[key];
     return '<div class="admin-kpi"><span>'+label+'</span><strong>'+esc(m?.value)+'</strong><small>'+tr("שבוע קודם: ","Prior week: ")+esc(m?.previous)+'</small></div>';
   };
-  const status = adminDashboardLoading ? tr("מעדכן נתונים…","Refreshing…") : d?.status === "ok" ? tr("נתוני PostHog אומתו","PostHog data verified") : d?.status === "stale" ? tr("לא ניתן לרענן — מוצגת מדידה קודמת","Refresh failed — prior data shown") : d?.status === "not_configured" ? tr("חיבור הקריאה ל-PostHog טרם הוגדר בשרת","PostHog server read access is not configured") : tr("נתונים אינם זמינים כרגע","Data is currently unavailable");
+  const app = d?.appMetrics;
+  const appKpi = (value,label) => '<div class="admin-kpi"><span>'+label+'</span><strong>'+esc(value)+'</strong></div>';
+  const featureRows = [
+    ["recipe",tr("חולל מתכון","Recipe generator"),["created"]],
+    ["butcher",tr("מצא קצבייה","Butcher finder"),["searched","maps_opened"]],
+    ["butcherGuide",tr("מה לשאול את הקצב","Butcher guide"),["copied"]],
+    ["expert",tr("שאל את המומחה","Ask the expert"),["submitted","answered"]],
+    ["hot",tr("רדאר טרנדים","Trend radar"),["topic_opened","video_opened"]],
+    ["saved",tr("מתכונים שמורים","Saved recipes"),["saved"]],
+    ["cutPhoto",tr("זיהוי נתח","Cut identification"),["analysis_requested","analyzed"]],
+    ["shopping",tr("רשימת קניות","Shopping list"),["checked","copied"]],
+    ["account",tr("התחברות","Sign-in"),["login_completed"]]
+  ];
+  const labels = {created:tr("נוצרו","Created"),searched:tr("חיפושים מוצלחים","Successful searches"),maps_opened:tr("פתיחת מפות","Maps opened"),copied:tr("העתקות","Copies"),submitted:tr("שאלות","Questions"),answered:tr("תשובות","Answers"),topic_opened:tr("נושאים","Topics"),video_opened:tr("סרטונים","Videos"),saved:tr("שמירות","Saves"),analysis_requested:tr("בקשות","Requests"),analyzed:tr("תוצאות","Results"),checked:tr("סימון מצרכים","Items checked"),login_completed:tr("התחברויות","Sign-ins")};
+  const featureCount = (key,action) => app ? (app.features?.[key]?.[action]?.today ?? 0) : "—";
+  const status = adminDashboardLoading ? tr("מעדכן נתונים…","Refreshing…") : d?.status === "ok" ? tr("נתוני PostHog אומתו","PostHog data verified") : d?.status === "partial" ? tr("חלק מהנתונים אינם זמינים","Some analytics are unavailable") : d?.status === "stale" ? tr("לא ניתן לרענן — מוצגת מדידה קודמת","Refresh failed — prior data shown") : d?.status === "not_configured" ? tr("חיבור הקריאה ל-PostHog טרם הוגדר בשרת","PostHog server read access is not configured") : tr("נתונים אינם זמינים כרגע","Data is currently unavailable");
   el.content.innerHTML = '<section class="card admin-dashboard" dir="'+(he?"rtl":"ltr")+'">'+
     '<header class="admin-brand"><img src="/app/icons/icon-192.png" alt="" width="56" height="56"><div><strong>SMOKE RADAR</strong><p>'+tr("מרכז ניהול ובקרה","Admin control center")+'</p></div></header>'+
     '<p class="small" role="status">'+esc(status)+'</p><p class="small">'+tr("קריאה מוצלחת אחרונה ל-PostHog (שעון ישראל): ","Last successful PostHog read (Israel time): ")+esc(date(d?.checkedAt))+'</p>'+
     '<p class="small">'+tr("ניסיון קריאה אחרון ל-PostHog: ","Last PostHog read attempt: ")+esc(date(d?.lastAttemptAt))+'</p>'+
     '<p class="small">'+tr("רענון חוזר בתוך דקה עשוי להציג את המדידה האחרונה בלי קריאה חדשה.","Refreshes within one minute may reuse the last measurement without a new query.")+'</p>'+
+    '<h3>'+tr("פעילות באפליקציה היום — שעון ישראל","App activity today — Israel time")+'</h3>'+
+    '<div class="admin-kpis">'+appKpi(app?.todayOpenings,tr("פתיחות היום","Opens today"))+appKpi(app?.todayDevices,tr("מכשירים / דפדפנים היום","Devices / browsers today"))+appKpi(app?.recentOpenings,tr("פתיחות ב־30 דקות","Opens in last 30 minutes"))+'</div>'+
+    '<p class="small">'+tr("רענון אוטומטי מדי דקה כשהדשבורד פתוח. קליטת PostHog עשויה להתעכב. מכשירים אינם בהכרח אנשים שונים; הנתונים זמינים רק מאז הטמעת המדידה.","Auto-refreshes every minute while open. PostHog ingestion may lag. Devices do not equal people; data is available only since tracking began.")+'</p>'+
+    '<h3>'+tr("האפליקציה — 7 ימים כולל היום","App — 7 days including today")+'</h3>'+
+    '<div class="admin-kpis">'+appKpi(app?.openings,tr("פתיחות","Opens"))+appKpi(app?.devices,tr("מכשירים / דפדפנים","Devices / browsers"))+'</div>'+
+    '<h3>'+tr("נתוני האתר הראשי — ימים מלאים","Website data — complete days")+'</h3>'+
     '<p class="small" dir="auto">'+tr("תקופה (UTC): ","Period (UTC): ")+esc(d?.period?.from)+' – '+esc(d?.period?.to)+'</p>'+
     '<div class="admin-kpis">'+metric("visitors",tr("מבקרים באתר","Site visitors"))+metric("sessions",tr("ביקורים","Sessions"))+metric("views",tr("צפיות","Page views"))+'</div>'+
-    '<p class="small">'+tr("המדדים מתייחסים לאתר; כיסוי המדידה באפליקציה וסינון האדמין טרם אומתו. לא מוצג אפס עבור נתון חסר.","Metrics cover the website; app coverage and owner exclusion are not verified. Missing values are not shown as zero.")+'</p>'+
-    '<h3>'+tr("שימוש בפיצ׳רים מרכזיים","Core feature usage")+'</h3><div class="admin-features">'+[tr("חולל מתכון","Recipe generator"),tr("מצא קצבייה","Butcher finder"),tr("מה לשאול את הקצב","Butcher guide"),tr("שאל את המומחה","Ask the expert"),tr("רדאר טרנדים","Trend radar"),tr("מתכונים שמורים","Saved recipes"),tr("זיהוי נתח","Cut identification")].map(label=>'<div><span>'+label+'</span><small>'+tr("לא זמין","Unavailable")+'</small></div>').join("")+'</div>'+
+    '<p class="small">'+tr("פעילות אדמין מסומנת ומוחרגת ממדידת האפליקציה לאחר זיהוי החשבון; הסינון עדיין דורש אימות בפועל.","Identified admin visits are marked and excluded from app metrics; exclusion still needs production verification.")+'</p>'+
+    '<h3>'+tr("שימוש בפיצ׳רים היום","Feature usage today")+'</h3><div class="admin-features">'+featureRows.map(([key,label,actions])=>'<div><span>'+label+'</span><small>'+[...(key==="account"?[]:[tr("פתיחות","Opens")+": "+esc(featureCount(key,"opened"))]),...actions.map(action=>labels[action]+": "+esc(featureCount(key,action)))].join(" · ")+'</small></div>').join("")+'</div>'+
     '<button type="button" id="adminRefreshBtn" class="btn btn-ghost" '+(adminDashboardLoading?"disabled":"")+'>'+tr("רענן נתונים","Refresh data")+'</button>'+
     '<button type="button" id="adminRadarBtn" class="btn btn-ghost">'+tr("פתח רדאר מגמות באפליקציה","Open in-app trend radar")+'</button>'+
     '<p class="small">'+tr("דוח המחקר האוטומטי המלא עדיין נשמר במרחב העבודה הנפרד.","The full automated research report remains in the separate workspace.")+'</p></section>';
@@ -784,6 +814,7 @@ function renderHotNow() {
           <a class="btn btn-ghost" href="${escapeHotText(video.url)}" target="_blank" rel="noopener noreferrer">${he ? "צפה ביוטיוב ↗" : "Watch on YouTube ↗"}</a>
         </article>`;
       }).join("")}`;
+    el.content.querySelectorAll(".hot-video a").forEach(link => link.addEventListener("click", () => window.SmokeAnalytics?.action("hot", "video_opened")));
     return;
   }
   const updated = new Date(state.hotUpdated);
@@ -807,6 +838,7 @@ function renderHotNow() {
     }).join("")}`;
   el.content.querySelectorAll("[data-topic]").forEach(button => {
     button.addEventListener("click", () => {
+      window.SmokeAnalytics?.action("hot", "topic_opened");
       state.selectedHot = button.dataset.topic;
       renderHotNow();
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1011,6 +1043,7 @@ function renderAskExpert() {
     if (expertState.loading) return;
     const q = String(document.getElementById("expertQuestion")?.value || "").trim();
     if (!q) return;
+    window.SmokeAnalytics?.action("expert", "submitted");
     expertState.question = q;
     expertState.loading = true;
     expertState.error = "";
@@ -1024,6 +1057,7 @@ function renderAskExpert() {
     if (result.kind === "error") {
       expertState.error = result.answer;
     } else {
+      window.SmokeAnalytics?.action("expert", "answered");
       expertState.history.push({ ...result, question: q });
       expertState.question = "";
     }
@@ -1160,6 +1194,7 @@ async function loadRecipe() {
   if (requestLanguage !== state.lang || JSON.stringify(p) !== JSON.stringify(state.preferences) || state.recipe) return false;
   state.recipe = enhanceRecipeQuality(recipe);
   state.shopping = buildShoppingList(state.recipe);
+  window.SmokeAnalytics?.action("recipe", "created");
 }
 
 function recipeHeroForCut() {
@@ -1335,6 +1370,7 @@ function renderShopping() {
   el.content.querySelectorAll("[data-check]").forEach((checkbox) => {
     checkbox.addEventListener("change", () => {
       state.shoppingChecks[checkbox.dataset.check] = checkbox.checked;
+      if (checkbox.checked) window.SmokeAnalytics?.action("shopping", "checked");
     });
   });
 
@@ -1431,6 +1467,7 @@ function renderButcherGuideResult() {
     const status = document.getElementById("butcherCopyStatus");
     try {
       await navigator.clipboard.writeText(result.request);
+      window.SmokeAnalytics?.action("butcherGuide", "copied");
       status.textContent = he ? "הבקשה הועתקה — אפשר להדביק בוואטסאפ או להראות לקצב." : "Copied — paste it in a message or show your butcher.";
     } catch {
       const field = document.getElementById("butcherManualCopy");
@@ -1484,6 +1521,7 @@ async function searchButchers() {
   renderButchers();
   try {
     await loadButchers();
+    window.SmokeAnalytics?.action("butcher", "searched");
   } catch (error) {
     state.butcherError = error.message;
   } finally {
@@ -1571,6 +1609,7 @@ function renderButchers() {
     }).join("")}
   `;
   bindButcherGuideEntry();
+  el.content.querySelectorAll(".butcher-footer a").forEach(link => link.addEventListener("click", () => window.SmokeAnalytics?.action("butcher", "maps_opened")));
   for (const [id, key] of [["filterOpenNow", "openNow"], ["filterSaturday", "saturday"]]) {
     document.getElementById(id).addEventListener("click", () => {
       state.butcherFilters[key] = !state.butcherFilters[key];
@@ -2356,6 +2395,7 @@ async function copyShoppingListToClipboard() {
   const list = Object.values(state.shopping).flat().map(ProduceQuantities.displaySaved).join("\n");
   try {
     await navigator.clipboard.writeText(list);
+    window.SmokeAnalytics?.action("shopping", "copied");
     alert(state.lang === "he" ? "הרשימה הועתקה" : "List copied");
   } catch {
     alert(state.lang === "he" ? "לא הצלחנו להעתיק" : "Copy failed");
@@ -2403,9 +2443,12 @@ async function saveCurrentRecipe() {
   const button = document.getElementById("saveRecipeBtn");
   if (button) button.disabled = true;
   try {
-    if (await recipeStore.save(savedRecipe)) showToast(state.lang === "he"
+    if (await recipeStore.save(savedRecipe)) {
+      window.SmokeAnalytics?.action("saved", "saved");
+      showToast(state.lang === "he"
       ? (state.account.user ? "המתכון נשמר בחשבון שלך" : "המתכון נשמר במכשיר הזה")
       : (state.account.user ? "Recipe saved to your account" : "Recipe saved on this device"));
+    }
   } catch {
     showToast(state.lang === "he" ? "המתכון לא נשמר. בדוק את החיבור ונסה שוב." : "Recipe was not saved. Check your connection and retry.");
   } finally { if (button) button.disabled = false; }
@@ -2477,6 +2520,7 @@ async function initRecipeAccounts(loadModule = () => import("/app/recipe-account
       onUser(user) {
         if (controller.signal.aborted) return;
         void updateAdminAccount(user);
+        if (user && !state.account.user) window.SmokeAnalytics?.action("account", "login_completed");
         if (state.account.user && state.account.user.uid !== user?.uid) {
           // Never leave the previous account's opened recipe visible after logout.
           state.recipe = null; state.shopping = {}; state.shoppingChecks = {}; state.lastOpenedRecipeId = null;

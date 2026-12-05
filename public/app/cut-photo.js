@@ -173,6 +173,7 @@ window.CutPhoto = (() => {
     };
     analyze.onclick = async () => {
       if (!fileBlob || controller) return;
+      window.SmokeAnalytics?.action("cutPhoto", "analysis_requested");
       invalidate();
       const turn = generation;
       controller = new AbortController();
@@ -190,6 +191,7 @@ window.CutPhoto = (() => {
         }
         const result = await response.json();
         if (generation !== turn) return;
+        window.SmokeAnalytics?.action("cutPhoto", "analyzed");
         prediction = result;
         predictionStage = stage.value;
         byId("cutName").textContent = result.status === "suggested" ? t.suggested + " · " + result.cutName : t[result.status];
