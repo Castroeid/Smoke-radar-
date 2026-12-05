@@ -214,7 +214,9 @@ window.CutPhoto = (() => {
         }
       }
     };
-    return () => { invalidate(); releasePreview(); };
+    const cleanup = () => { invalidate(); releasePreview(); };
+    cleanup.refresh = updateAction;
+    return cleanup;
   }
   return { mount };
 })();

@@ -878,3 +878,8 @@ html[dir="rtl"] .butcher-rating {
 .admin-features{display:grid;gap:8px}
 .admin-features>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px;border-bottom:1px solid #383b43}
 .admin-dashboard .btn-ghost{border-color:#555a66;color:#f8fafc}
+
+/* Screen-local refresh: keep the existing header and mobile touch target. */
+.header-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.screen-refresh-button { min-width: 44px; width: 44px; padding: 0; font-size: 1.5rem; line-height: 1; }
+.app-shell[data-step="landing"] .app-header-top { justify-self: stretch; }
