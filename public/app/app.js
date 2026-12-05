@@ -248,6 +248,7 @@ const el = {
   nextBtn: document.getElementById("nextBtn"),
   backBtn: document.getElementById("backBtn"),
   homeBtn: document.getElementById("homeBtn"),
+  screenRefreshBtn: document.getElementById("screenRefreshBtn"),
   openingMessage: document.getElementById("openingMessage"),
   openingSteps: document.getElementById("openingSteps"),
   openingProgressFill: document.getElementById("openingProgressFill"),
@@ -323,6 +324,30 @@ el.backBtn.addEventListener("click", () => {
 });
 el.nextBtn.addEventListener("click", handleNext);
 el.homeBtn.addEventListener("click", goHome);
+el.screenRefreshBtn?.addEventListener("click", refreshCurrentScreen);
+
+async function refreshCurrentScreen() {
+  const step = STEPS[currentStep];
+  const he = state.lang === "he";
+  if (step === "admin") {
+    if (!adminDashboardLoading) await refreshAdminDashboard();
+    return;
+  }
+  if (step === "hot") { await loadHotNow(); return; }
+  if (step === "butcher") { await searchButchers(); return; }
+  if (step === "cutPhoto") {
+    // Keep the selected photo and result; only Analyze sends a new paid request.
+    closeCutPhoto?.refresh?.();
+  } else if (["landing", "saved"].includes(step) && recipeStore && state.account.user &&
+    !state.account.loading && !state.account.busy && !state.account.initializing) {
+    await recipeStore.refresh();
+    return;
+  } else {
+    // State-backed screens retain the current recipe, form, checks and expert history.
+    render();
+  }
+  if (STEPS[currentStep] === step) showToast(he ? "המסך רוענן" : "Screen refreshed");
+}
 
 function goHome() {
   currentStep = STEPS.indexOf("landing");
@@ -393,6 +418,9 @@ function render() {
   el.homeBtn.textContent = state.lang === "he" ? "בית" : "Home";
   el.homeBtn.setAttribute("aria-label", t("backHome"));
   el.homeBtn.hidden = step === "landing";
+  const refreshLabel = state.lang === "he" ? "רענן מסך" : "Refresh screen";
+  el.screenRefreshBtn?.setAttribute("aria-label", refreshLabel);
+  el.screenRefreshBtn?.setAttribute("title", refreshLabel);
   el.backBtn.textContent = t("back");
   el.nextBtn.textContent = step === "butcher"
     ? t("finish")
@@ -470,7 +498,9 @@ function renderAdminDashboard() {
   const status = adminDashboardLoading ? tr("מעדכן נתונים…","Refreshing…") : d?.status === "ok" ? tr("נתוני PostHog אומתו","PostHog data verified") : d?.status === "stale" ? tr("לא ניתן לרענן — מוצגת מדידה קודמת","Refresh failed — prior data shown") : d?.status === "not_configured" ? tr("חיבור הקריאה ל-PostHog טרם הוגדר בשרת","PostHog server read access is not configured") : tr("נתונים אינם זמינים כרגע","Data is currently unavailable");
   el.content.innerHTML = '<section class="card admin-dashboard" dir="'+(he?"rtl":"ltr")+'">'+
     '<header class="admin-brand"><img src="/app/icons/icon-192.png" alt="" width="56" height="56"><div><strong>SMOKE RADAR</strong><p>'+tr("מרכז ניהול ובקרה","Admin control center")+'</p></div></header>'+
-    '<p class="small" role="status">'+esc(status)+'</p><p class="small">'+tr("עדכון נתונים אחרון: ","Last verified: ")+esc(date(d?.checkedAt))+'</p>'+
+    '<p class="small" role="status">'+esc(status)+'</p><p class="small">'+tr("קריאה מוצלחת אחרונה ל-PostHog (שעון ישראל): ","Last successful PostHog read (Israel time): ")+esc(date(d?.checkedAt))+'</p>'+
+    '<p class="small">'+tr("ניסיון קריאה אחרון ל-PostHog: ","Last PostHog read attempt: ")+esc(date(d?.lastAttemptAt))+'</p>'+
+    '<p class="small">'+tr("רענון חוזר בתוך דקה עשוי להציג את המדידה האחרונה בלי קריאה חדשה.","Refreshes within one minute may reuse the last measurement without a new query.")+'</p>'+
     '<p class="small" dir="auto">'+tr("תקופה (UTC): ","Period (UTC): ")+esc(d?.period?.from)+' – '+esc(d?.period?.to)+'</p>'+
     '<div class="admin-kpis">'+metric("visitors",tr("מבקרים באתר","Site visitors"))+metric("sessions",tr("ביקורים","Sessions"))+metric("views",tr("צפיות","Page views"))+'</div>'+
     '<p class="small">'+tr("המדדים מתייחסים לאתר; כיסוי המדידה באפליקציה וסינון האדמין טרם אומתו. לא מוצג אפס עבור נתון חסר.","Metrics cover the website; app coverage and owner exclusion are not verified. Missing values are not shown as zero.")+'</p>'+
@@ -706,7 +736,7 @@ async function loadHotNow() {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
-    const res = await fetch("/api/smoke-radar", { signal: controller.signal });
+    const res = await fetch("/api/smoke-radar", { signal: controller.signal, cache: "no-store" });
     if (!res.ok) throw new Error("radar_unavailable");
     const data = await res.json();
     if (!Array.isArray(data.videos)) throw new Error("invalid_radar");
