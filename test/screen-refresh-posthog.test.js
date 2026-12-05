@@ -63,6 +63,17 @@ test("refresh stays on each screen and dispatches only relevant data requests", 
     assert.equal(state.recipe.id,"keep");
     assert.equal(state.shoppingChecks.a,true);
   }
+  // Guests must also reload device-local recipes, e.g. after edits in another tab.
+  state.account.user=null;
+  for (const step of ["landing","saved"]) {
+    c.currentStep=STEPS.indexOf(step); calls.length=0;
+    await c.refreshCurrentScreen(); assert.deepEqual(calls,["saved"],step);
+    assert.equal(c.currentStep,STEPS.indexOf(step));
+  }
+  state.account.loading=true;
+  c.currentStep=STEPS.indexOf("saved"); calls.length=0;
+  await c.refreshCurrentScreen(); assert.deepEqual(calls,["render"]);
+  state.account.loading=false;
   c.currentStep=STEPS.indexOf("admin"); c.adminDashboardLoading=true; calls.length=0;
   await c.refreshCurrentScreen(); assert.deepEqual(calls,[]);
 });
