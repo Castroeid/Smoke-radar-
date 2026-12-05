@@ -5,43 +5,47 @@
   const actions = new Set(["opened","created","submitted","answered","searched","maps_opened","copied","saved","video_opened","topic_opened","analyzed","analysis_requested","checked","login_completed"]);
   let internal = false;
   try { internal = win.localStorage.getItem("smoke_radar_internal_tester") === "true"; } catch {}
-  if (!internal) {
-!function(t,e){var o,n,p,r;e.__SV||(window.posthog && window.posthog.__loaded)||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="Ir init Br Zr Ci jr $r Lr capture calculateEventProperties Yr register register_once register_for_session unregister unregister_for_session Jr getFeatureFlag getFeatureFlagPayload getFeatureFlagResult isFeatureEnabled reloadFeatureFlags updateFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSurveysLoaded onSessionId getSurveys getActiveMatchingSurveys renderSurvey displaySurvey cancelPendingSurvey canRenderSurvey canRenderSurveyAsync Kr identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset setIdentity clearIdentity get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException captureLog startExceptionAutocapture stopExceptionAutocapture loadToolbar get_property getSessionProperty Wr zr createPersonProfile setInternalOrTestUser Xr Or en opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing get_explicit_consent_status is_capturing clear_opt_in_out_capturing Vr debug ki Gr getPageViewId captureTraceFeedback captureTraceMetric Nr".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
-    win.posthog.init("phc_pqdNbg2fWwDwQYwndvhi6WHpaij9oJazXv3Fig2gARoK", {
-      api_host: "https://us.i.posthog.com",
-      defaults: "2026-01-30",
-      person_profiles: "never",
-      autocapture: false,
-      capture_pageview: false,
-      capture_pageleave: false,
-      capture_dead_clicks: false,
-      disable_session_recording: true,
-      disable_surveys: true,
-      save_referrer: false,
-      save_campaign_params: false,
-      before_send(event) {
-        if (!event || !["app_opened","app_feature","app_admin_session"].includes(event.event)) return null;
-        if (event.properties) {
-          for (const k of ["$current_url","$referrer","$initial_current_url","$initial_referrer"]) {
-            if (typeof event.properties[k] === "string") {
-              try { const u = new URL(event.properties[k]); event.properties[k] = u.origin + u.pathname; }
-              catch { delete event.properties[k]; }
-            }
-          }
-          event.properties.$geoip_disable = true;
-        }
-        return event;
-      }
-    });
+  // Respect explicit browser privacy preferences and the existing local tester/opt-out flags.
+  try {
+    internal = internal || win.navigator?.globalPrivacyControl === true ||
+      win.navigator?.doNotTrack === "1" || win.doNotTrack === "1" ||
+      win.localStorage.getItem("smoke_radar_analytics_opt_out") === "true" ||
+      win.localStorage.getItem("ph_optout_phc_pqdNbg2fWwDwQYwndvhi6WHpaij9oJazXv3Fig2gARoK") === "1" ||
+      (doc.cookie || "").split(";").some(c => c.trim() === "ph_optout_phc_pqdNbg2fWwDwQYwndvhi6WHpaij9oJazXv3Fig2gARoK=1");
+  } catch {}
+  function uuid() {
+    if (win.crypto?.randomUUID) return win.crypto.randomUUID();
+    const b=win.crypto.getRandomValues(new Uint8Array(16));
+    b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+    const h=Array.from(b,n=>n.toString(16).padStart(2,"0")).join("");
+    return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
+  }
+  let deviceId;
+  try {
+    deviceId=win.localStorage.getItem("smoke_radar_analytics_device_v1");
+    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(deviceId || "")) {
+      deviceId=uuid();
+      if(!internal) win.localStorage.setItem("smoke_radar_analytics_device_v1",deviceId);
+    }
+  } catch { try {deviceId=uuid();} catch {internal=true;} }
+  function deliver(item,attempt=0) {
+    try {
+      void win.fetch("/api/app-activity",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(item),credentials:"same-origin",keepalive:true,cache:"no-store"
+      }).then(response=>{
+        if(response.status>=500 && attempt===0) win.setTimeout(()=>deliver(item,1),1500);
+      }).catch(()=>{if(attempt===0) win.setTimeout(()=>deliver(item,1),1500);});
+    } catch {}
   }
   let visitId = newVisit(), started = false, lastScreen = null, lastHiddenAt = 0, admin = false;
   function newVisit() {
-    return win.crypto?.randomUUID?.() || String(Date.now()) + "-" + Math.random().toString(36).slice(2);
+    try { return uuid(); } catch { internal=true; return ""; }
   }
   function send(event, feature, action) {
     if (internal || (admin && event !== "app_admin_session")) return;
     try {
-      win.posthog?.capture(event, { app_visit_id: visitId, ...(feature ? { feature, action } : {}) });
+      deliver({event,device_id:deviceId,visit_id:visitId,event_id:uuid(),...(feature ? {feature,action} : {})});
     } catch { /* analytics must never block use of the app */ }
   }
   function start() {
@@ -79,4 +83,6 @@
     lastHiddenAt = 0;
   });
   win.SmokeAnalytics = { start, screen, action, setAdmin };
+  // Record the opening independently of app.js or account initialization.
+  start();
 })(window, document);
