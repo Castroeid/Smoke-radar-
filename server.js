@@ -614,6 +614,8 @@ function getRecipeAccountConfig(env = process.env) {
   } catch { return { enabled: false }; }
 }
 
+app.get("/api/admin-dashboard", require("./lib/admin-dashboard.js").makeAdminDashboardHandler({ getConfig: getRecipeAccountConfig }));
+
 app.get("/api/recipe-account-config", (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.json(getRecipeAccountConfig());

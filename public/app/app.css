@@ -862,3 +862,19 @@ html[dir="rtl"] .butcher-rating {
 .cut-photo summary { cursor: pointer; padding-block: 8px; }
 .cut-photo small { color: var(--muted); }
 .cut-photo li { margin-block: 6px; }
+
+
+/* Private admin dashboard, native to the app. */
+.admin-dashboard{background:#17191e;color:#f8fafc;border:1px solid #383b43;border-radius:20px;display:grid;gap:14px;text-align:start}
+.admin-dashboard .small,.admin-dashboard small,.admin-brand p{color:#b9bec8}
+.admin-brand{display:flex;align-items:center;gap:12px;padding-block-end:12px;border-bottom:1px solid #383b43}
+.admin-brand img{border-radius:12px;object-fit:contain}
+.admin-brand strong{font-size:1.15rem;letter-spacing:.05em}
+.admin-brand p{margin:4px 0;font-size:.85rem}
+.admin-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.admin-kpi{background:#24262d;border:1px solid #383b43;border-radius:12px;padding:12px 8px;display:grid;gap:7px;min-width:0;text-align:center}
+.admin-kpi span,.admin-kpi small{font-size:.75rem;overflow-wrap:anywhere}
+.admin-kpi strong{font-size:1.65rem;color:#fb923c}
+.admin-features{display:grid;gap:8px}
+.admin-features>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px;border-bottom:1px solid #383b43}
+.admin-dashboard .btn-ghost{border-color:#555a66;color:#f8fafc}
