@@ -261,3 +261,47 @@ test("the only internal-temperature check cannot occur after resting", async () 
   const result = await run([r, r]);
   assert.equal(result.response.body.structuredRecipe.generation.reason, "safety");
 });
+
+test("AI repairs weighed produce but accepts spices, processed vegetables and natural count labels", async () => {
+  const counted = fixture();
+  counted.main.ingredients.push("½ בצל סגול", "1 כפית פלפל", "3 גרם אבקת בצל");
+  counted.sauces[0].ingredients.push("20 גרם רסק עגבניות");
+  counted.sides[0].ingredients.push("2 עגבניות, חתוכות לקוביות", "3 מלפפונים");
+  const weighed = structuredClone(counted);
+  weighed.sides[0].ingredients.splice(-2, 2, "250 גרם עגבניות קצוצות", "1 כוס מלפפון פרוס");
+  const { response, calls } = await run([weighed, counted]);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].messages.at(-1).content, /count of whole fresh produce/);
+  assert.equal(response.body.source, "ai");
+  assert.deepEqual(response.body.structuredRecipe.sides[0].ingredients, counted.sides[0].ingredients);
+  const schema = new RegExp(calls[0].response_format.json_schema.schema.properties.main.properties.ingredients.items.pattern);
+  for (const line of ["2 medium tomatoes, diced", "½ onion", "3 מלפפונים", "1 עגבנייה"]) assert.ok(schema.test(line), line);
+});
+
+test("authored ingredients scale as counts and historical guided onion weights still match exactly", () => {
+  const Fallback = require("../public/app/recipe-fallback.js");
+  for (const language of ["en", "he"]) {
+    for (const servings of [1, 7, 20]) {
+      const c = { ...context, language, servings, cutId: "brisket", methodId: "oven", equipmentMode: "basic" };
+      const recipe = Fallback.create(c);
+      const he = language === "he";
+      assert.ok(recipe.sides[0].ingredients.includes(`${servings} ${he ? (servings === 1 ? "מלפפון" : "מלפפונים") : (servings === 1 ? "cucumber" : "cucumbers")}`));
+      assert.deepEqual(Quality.check(recipe, { ...c, requireProduceCounts: true }).issues, []);
+      const onion = recipe.main.ingredients.findIndex(line => /בצל|onion/.test(line));
+      recipe.main.ingredients[onion] = `${servings * 50} ${he ? "גרם בצל" : "g onion"}`;
+      assert.equal(Protocols.matches(recipe.main, c), true);
+      recipe.main.ingredients[onion] = `${servings * 50 + 1} ${he ? "גרם בצל" : "g onion"}`;
+      assert.equal(Protocols.matches(recipe.main, c), false);
+    }
+  }
+});
+
+test("saved weight estimates preserve cutting instructions and distinguish processed ingredients", () => {
+  const { displaySaved } = require("../public/app/produce-quantities.js");
+  assert.equal(displaySaved('½ ק״ג מלפפון חתוך לקוביות'), "כ־5 מלפפונים, לחתוך לקוביות");
+  assert.equal(displaySaved("1/2 kg thinly sliced cucumbers"), "about 5 cucumbers, thinly sliced");
+  assert.equal(displaySaved("350 גרם בצלים קצוצים דק"), "כ־2 בצלים, לקצוץ דק");
+  for (const line of ["2 כפיות פלפל שחור", "250 גרם רסק עגבניות", "3 g onion, dried", "100 g cherry tomatoes", "35 מ״ל מיץ לימון"]) {
+    assert.equal(displaySaved(line), line);
+  }
+});

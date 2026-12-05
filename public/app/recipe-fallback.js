@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./recipe-quality.js"), require("./recipe-protocols.js"));
-  else root.RecipeFallback = factory(root.RecipeQuality, root.RecipeProtocols);
-})(typeof window !== "undefined" ? window : this, function (Quality, Protocols) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./recipe-quality.js"), require("./recipe-protocols.js"), require("./produce-quantities.js"));
+  else root.RecipeFallback = factory(root.RecipeQuality, root.RecipeProtocols, root.ProduceQuantities);
+})(typeof window !== "undefined" ? window : this, function (Quality, Protocols, Produce) {
   "use strict";
   // Coherent alternatives, never filler spliced into an incomplete AI recipe.
   // Original templates, not represented as published or kitchen-tested recipes.
@@ -23,7 +23,7 @@
     const step = (a, b, phase, minutes) => { steps.push(t(a, b)); timing.push({ phase, minutes }); };
     let equipment;
     if (profile === "braise") {
-      ingredients.push(`${n * 50} ${g} ${t("בצל", "onion")}`, `${n * 200} ${ml} ${t("מים", "water")}`);
+      ingredients.push(Produce.servingIngredient("onion", 50, n, context.language), `${n * 200} ${ml} ${t("מים", "water")}`);
       equipment = t("תנור|סיר שמתאים לתנור עם מכסה|כיריים|מדחום מזון|קרש וסכין", "Oven|Ovenproof pot with lid|Hob|Food thermometer|Board and knife").split("|");
       step("מחממים תנור ל־165°C. חותכים את הבשר לקוביות של כ־4 ס״מ ואת הבצל לפרוסות. מתבלים את הבשר בכל המלח והפלפל.", "Preheat the oven to 165°C. Cut the meat into roughly 4 cm cubes and slice the onion. Season the meat with all the salt and pepper.", "prep", 20);
       step("מחממים בסיר על הכיריים את שמן הזית בחום בינוני־גבוה. משחימים את הבשר בסבבים בלי לצופף ומוציאים לצלחת זמנית; זה עדיין בשר לא מבושל לגמרי.", "Heat the olive oil in the pot on a medium-high hob. Brown the meat in uncrowded batches and transfer to a temporary plate; it is still partly raw.", "cook", Math.ceil(n / 4) * 12);
@@ -50,7 +50,7 @@
         metadata: { servings: n, meat_weight_g: weight, piece_thickness_cm: profile === "braise" ? 4 : profile === "steak" ? 2.5 : 2, target_internal_c: target,
           doneness_cue: profile === "braise" ? t("מדחום ושיפוד שנכנס בקלות למספר קוביות.", "Use a thermometer and check that a probe enters several cubes easily.") : t("מודדים במדחום בחלק העבה של כל יחידה.", "Measure the thickest part of each piece with a thermometer."), difficulty: t("בסיסי", "Basic") } },
       sauces: [{ name: t("רוטב לימון ושמן זית", "Lemon and olive oil dressing"), description: t("מערבבים בנפרד מהבשר הנא.", "Mix separately from raw meat."), ingredients: [`${n * 10} ${ml} ${t("שמן זית", "olive oil")}`, `${n * 5} ${ml} ${t("מיץ לימון", "lemon juice")}`], steps: [t("טורפים בקערה נקייה את שמן הזית ומיץ הלימון עד איחוד, כדקה.", "Whisk the olive oil and lemon juice in a clean bowl until combined, about one minute."), t("שומרים מכוסה במקרר עד ההגשה, מערבבים ומגישים בכלי נקי לצד הבשר.", "Keep covered in the refrigerator until serving, stir and serve in a clean dish alongside the meat.")] }],
-      sides: [{ name: t("סלט מלפפון ועגבנייה", "Cucumber and tomato salad"), description: t("מכינים בקרש נפרד מהבשר.", "Use a separate board from the meat."), ingredients: [`${n * 100} ${g} ${t("מלפפון", "cucumber")}`, `${n * 100} ${g} ${t("עגבנייה", "tomato")}`, `${n * 5} ${ml} ${t("שמן זית", "olive oil")}`, `${n * 5} ${ml} ${t("מיץ לימון", "lemon juice")}`], steps: [t("שוטפים את המלפפון והעגבנייה וחותכים לקוביות על קרש נקי, כ־5 דקות.", "Rinse the cucumber and tomato and dice on a clean board, about five minutes."), t("מערבבים עם כל שמן הזית ומיץ הלימון. שומרים במקרר עד ההגשה.", "Mix with all the olive oil and lemon juice. Refrigerate until serving.")] }],
+      sides: [{ name: t("סלט מלפפון ועגבנייה", "Cucumber and tomato salad"), description: t("מכינים בקרש נפרד מהבשר.", "Use a separate board from the meat."), ingredients: [Produce.servingIngredient("cucumber", 100, n, context.language), Produce.servingIngredient("tomato", 100, n, context.language), `${n * 5} ${ml} ${t("שמן זית", "olive oil")}`, `${n * 5} ${ml} ${t("מיץ לימון", "lemon juice")}`], steps: [t("שוטפים את המלפפון והעגבנייה וחותכים לקוביות על קרש נקי, כ־5 דקות.", "Rinse the cucumber and tomato and dice on a clean board, about five minutes."), t("מערבבים עם כל שמן הזית ומיץ הלימון. שומרים במקרר עד ההגשה.", "Mix with all the olive oil and lemon juice. Refrigerate until serving.")] }],
       drinkPairings: [{ name: t("מים", "Water"), description: "" }]
     };
     const controlled = Protocols.createMain(context);

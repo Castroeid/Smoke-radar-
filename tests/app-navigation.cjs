@@ -18,7 +18,7 @@ async function setup() {
   w.scrollTo = () => {};
   w.fetch = async url => ({ ok: true, json: async () => url.includes('recipe-account-config') ? { enabled: false } : { structuredRecipe: recipe } });
   w.Image = class { set src(value) { queueMicrotask(() => this.onload?.()); } };
-  for (const file of ['hot-topics.js', 'recipe-protocols.js', 'recipe-quality.js', 'recipe-guidance.js', 'recipe-fallback.js', 'recipe-store.js', 'butcher-guide.js', 'app.js']) execute(fs.readFileSync(`public/app/${file}`, 'utf8'));
+  for (const file of ['hot-topics.js', 'produce-quantities.js', 'recipe-protocols.js', 'recipe-quality.js', 'recipe-guidance.js', 'recipe-fallback.js', 'recipe-store.js', 'butcher-guide.js', 'app.js']) execute(fs.readFileSync(`public/app/${file}`, 'utf8'));
   await settle();
   const screen = () => d.getElementById('app').dataset.step;
   const click = id => { const e = d.getElementById(id); assert.ok(e, id); e.click(); };
