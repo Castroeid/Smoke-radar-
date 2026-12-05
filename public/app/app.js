@@ -1140,7 +1140,7 @@ function renderRecipe() {
     </div>
     ${renderRecipeQuality(r)}
 
-    <div class="card"><h3>${state.lang === "he" ? "מרכיבים" : "Ingredients"}</h3><ul class="list">${(main.ingredients || []).map((i) => `<li>${escapeHotText(i)}</li>`).join("")}</ul></div>
+    <div class="card"><h3>${state.lang === "he" ? "מרכיבים" : "Ingredients"}</h3><ul class="list">${(main.ingredients || []).map((i) => `<li>${escapeHotText(ProduceQuantities.displaySaved(i))}</li>`).join("")}</ul></div>
     <div class="card"><h3>${state.lang === "he" ? "שלבי הכנה" : "Step-by-step"}</h3><ol class="list">${(main.steps || []).map((s, i) => `<li>${escapeHotText(s)}${!timingUncertain && main.step_timing?.[i]?.minutes ? `<p class="small">${i === main.metadata?.bath_step_index ? (state.lang === "he" ? "משך מלא באמבט — אין לקצר:" : "Full bath time — do not shorten:") : (state.lang === "he" ? "זמן משוער לשלב:" : "Estimated step time:")} ${i === main.metadata?.bath_step_index && main.step_timing[i].minutes % 60 === 0 ? `${main.step_timing[i].minutes / 60} ${state.lang === "he" ? "שעות" : "hours"}` : `${Number(main.step_timing[i].minutes)} ${state.lang === "he" ? "דקות" : "min"}`}</p>` : ""}${renderStepTip(s, main.step_timing?.[i]?.phase)}</li>`).join("")}</ol></div>
     ${glossary.length ? `<div class="card"><h3>${glossaryTitle}</h3><ul class="list">${glossary.map((item) => `<li>${escapeHotText(item)}</li>`).join("")}</ul></div>` : ""}
     <div class="card">
@@ -1226,7 +1226,7 @@ function renderShopping() {
           <h3 class="group-title">${group[state.lang]}</h3>
           ${items.length ? items.map((item, idx) => {
             const id = `${group.key}-${idx}`;
-            return `<label class="check-item"><input type="checkbox" data-check="${id}" ${state.shoppingChecks[id] ? "checked" : ""} /><span>${escapeHotText(item)}</span></label>`;
+            return `<label class="check-item"><input type="checkbox" data-check="${id}" ${state.shoppingChecks[id] ? "checked" : ""} /><span>${escapeHotText(ProduceQuantities.displaySaved(item))}</span></label>`;
           }).join("") : `<p class="small">${state.lang === "he" ? "לא נוספו פריטים" : "No items added"}</p>`}
         </div>`;
     }).join("")}
@@ -1679,7 +1679,7 @@ function renderSubRecipeDetails(items) {
       <h4>${escapeHotText(item.title)}</h4>
       <p class="small">${escapeHotText(item.description || (state.lang === "he" ? "תוספת מומלצת למנה." : "Recommended side pairing."))}</p>
       <p class="small">${state.lang === "he" ? "מרכיבים" : "Ingredients"}</p>
-      <ul class="list">${item.ingredients.map((ingredient) => `<li>${escapeHotText(ingredient)}</li>`).join("")}</ul>
+      <ul class="list">${item.ingredients.map((ingredient) => `<li>${escapeHotText(ProduceQuantities.displaySaved(ingredient))}</li>`).join("")}</ul>
       <p class="small">${state.lang === "he" ? "הכנה" : "Instructions"}</p>
       <ol class="list">${item.steps.map((step) => `<li>${escapeHotText(step)}${renderStepTip(step, undefined, "side", item)}</li>`).join("")}</ol>
     </div>
@@ -2256,7 +2256,7 @@ function getButcherRankingScore(shop, distanceKm) {
 }
 
 async function copyShoppingListToClipboard() {
-  const list = Object.values(state.shopping).flat().join("\n");
+  const list = Object.values(state.shopping).flat().map(ProduceQuantities.displaySaved).join("\n");
   try {
     await navigator.clipboard.writeText(list);
     alert(state.lang === "he" ? "הרשימה הועתקה" : "List copied");

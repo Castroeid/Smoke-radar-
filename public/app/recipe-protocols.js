@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.RecipeProtocols = factory();
-})(typeof window !== "undefined" ? window : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./produce-quantities.js"));
+  else root.RecipeProtocols = factory(root.ProduceQuantities);
+})(typeof window !== "undefined" ? window : this, function (Produce) {
   "use strict";
   // Authored cooking paths, not model-generated safety schedules. These references
   // support the technique, not a claim that the complete recipe was kitchen-tested.
@@ -69,7 +69,7 @@
     };
     if (Object.hasOwn(seasonings, flavor)) ingredients.push(`${n * .25} ${tsp} ${seasonings[flavor][he ? 0 : 1]}`);
     if (!sv && ["grill", "bbq", "oven", "bbq_finish"].includes(method)) {
-      return expandedBasicMain({ context, method, slow, n, weight, meat, ingredients, t, g, ml });
+      return expandedBasicMain({ context, method, slow, n, weight, meat, ingredients, t, ml });
     }
     const steps = [], step_timing = [];
     const add = (a, b, phase, minutes) => { steps.push(t(a, b)); step_timing.push({ phase, minutes }); };
@@ -89,7 +89,7 @@
       add("פורסים נגד כיוון הסיבים בכלים נקיים ומגישים מיד. המתכון מיועד לבישול ולהגשה ברצף, ואינו מסלול לאחסון ממושך בשקית אטומה.", "Slice across the grain with clean utensils and serve immediately. This is a cook-and-serve recipe, not a protocol for extended sealed-bag storage.", "rest", 0);
       cue = t(`אמבט ${bath}°C ברציפות, עובי עד ${thickness} ס״מ והזמן המלא. טמפרטורת האמבט אינה מדידת ליבה.`, `Continuous ${bath}°C bath, pieces no thicker than ${thickness} cm and the full time. Bath temperature is not a core measurement.`);
     } else if (slow) {
-      ingredients.push(`${n * 50} ${g} ${t("בצל", "onion")}`, `${n * 200} ${ml} ${t("מים, ועוד לפי הצורך לכיסוי הבשר", "water, plus more as needed to cover the meat")}`);
+      ingredients.push(Produce.servingIngredient("onion", 50, n, context.language), `${n * 200} ${ml} ${t("מים, ועוד לפי הצורך לכיסוי הבשר", "water, plus more as needed to cover the meat")}`);
       equipment = t("סיר רגיל עם מכסה|כיריים|קרש וסכין|מזלג וכף|כפיות מדידה או כפיות מטבח", "Ordinary pot with lid|Hob|Board and knife|Fork and spoon|Measuring or kitchen teaspoons").split("|");
       add("חותכים את הבשר לקוביות אחידות של 3 ס״מ ואת הבצל לפרוסות. מערבבים את כל המלח, הפלפל ושאר התבלינים ומצפים בהם את הבשר. משתמשים בבשר מופשר, ומכינים כלי נקי להגשה.", "Cut thawed meat into even 3 cm cubes and slice the onion. Mix all the salt, pepper and other seasonings and coat the meat. Prepare a clean serving dish.", "prep", 15);
       add("מחממים את שמן הזית בסיר על חום בינוני־גבוה. משחימים את קוביות הבשר בסבבים ומוציאים לקערה. מוסיפים לסיר את הבצל ומערבבים עד ריכוך; מפחיתים חום אם התבלינים משחירים.", "Heat the olive oil in the pot over medium-high heat. Brown the meat cubes in batches and transfer to a bowl. Add the onion to the pot and stir until softened; reduce heat if the seasoning blackens.", "cook", batches * 5 + 5);
@@ -114,7 +114,7 @@
         cooking_language: he ? "he" : "en", cooking_protocol: sv ? "sous_vide_v1" : "basic_v1", ...(sv ? { bath_temperature_c: bath, bath_minutes: hold, bath_step_index: bathStep } : {}) }
     };
   }
-  function expandedBasicMain({ context, method, slow, n, weight, meat, ingredients, t, g, ml }) {
+  function expandedBasicMain({ context, method, slow, n, weight, meat, ingredients, t, ml }) {
     const charcoal = method === "bbq" || method === "bbq_finish";
     const finish = method === "bbq_finish", oven = method === "oven" || finish;
     const portions = Math.ceil(weight / 600), steps = [], step_timing = [];
@@ -129,7 +129,7 @@
     };
     let equipment, cue;
     if (slow) {
-      ingredients.push(`${n * 50} ${g} ${t("בצל", "onion")}`, `${n * 150} ${ml} ${t("מים רותחים, ועוד לפי הצורך עד שני שלישים מגובה הבשר", "boiling water, plus more as needed to reach two-thirds up the meat")}`);
+      ingredients.push(Produce.servingIngredient("onion", 50, n, context.language), `${n * 150} ${ml} ${t("מים רותחים, ועוד לפי הצורך עד שני שלישים מגובה הבשר", "boiling water, plus more as needed to reach two-thirds up the meat")}`);
       equipment = [t(oven ? "תנור" : charcoal ? "מנגל פחמים עם מכסה" : "גריל גז עם מכסה", oven ? "Oven" : charcoal ? "Charcoal barbecue with lid" : "Gas grill with lid"),
         t("תבנית מתכת עמוקה ורדיד אלומיניום לכיסוי הדוק", "Deep metal roasting dish and foil for a tight cover"), t("קומקום או סיר להרתחת מים", "Kettle or pot for boiling water"),
         t("קרש וסכין", "Board and knife"), t("מזלג ומלקחיים", "Fork and tongs"), t("כפפות חום", "Heat-resistant gloves")];
@@ -185,6 +185,11 @@
     const oldLabel = `${expected.ingredients[0]} ${expected.metadata.cooking_language === "he" ? "ללא עצם" : "boneless"}`;
     if (actualIngredients[0] === oldLabel && butcherLabel(oldLabel, { cutId: context.cutId }) === expected.ingredients[0]) {
       actualIngredients[0] = expected.ingredients[0];
+    }
+    const { servings, cooking_language: language } = expected.metadata;
+    const onionIndex = expected.ingredients.indexOf(Produce.servingIngredient("onion", 50, servings, language));
+    if (onionIndex !== -1 && actualIngredients[onionIndex] === `${servings * 50} ${language === "he" ? "גרם בצל" : "g onion"}`) {
+      actualIngredients[onionIndex] = expected.ingredients[onionIndex];
     }
     if (JSON.stringify(actualIngredients) !== JSON.stringify(expected.ingredients)) return false;
     for (const key of ["steps", "step_timing", "equipment"]) if (JSON.stringify(main[key]) !== JSON.stringify(expected[key])) return false;

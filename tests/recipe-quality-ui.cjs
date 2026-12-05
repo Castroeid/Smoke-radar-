@@ -16,7 +16,7 @@ async function setup() {
   window.fetch = async () => ({ ok: true, json: async () => ({ enabled: false }) });
   window.Image = class { set src(value) { queueMicrotask(() => this.onload?.()); } };
   const execute = code => vm.runInContext(code, dom.getInternalVMContext());
-  for (const file of ["hot-topics.js", "recipe-protocols.js", "recipe-quality.js", "recipe-guidance.js", "recipe-fallback.js", "recipe-store.js", "butcher-guide.js", "app.js"]) execute(fs.readFileSync(`public/app/${file}`, "utf8"));
+  for (const file of ["hot-topics.js", "produce-quantities.js", "recipe-protocols.js", "recipe-quality.js", "recipe-guidance.js", "recipe-fallback.js", "recipe-store.js", "butcher-guide.js", "app.js"]) execute(fs.readFileSync(`public/app/${file}`, "utf8"));
   await settle();
   execute('state.lang = "he"; state.preferences.cutId = "brisket"; state.preferences.methodId = "oven"; state.preferences.dietaryPreference = "kosher";');
   return { dom, window, execute, document: window.document };
@@ -33,7 +33,7 @@ test("oven steps, quantities and names survive rendering, shopping, saving and r
     assert.match(text, /1000.*גרם/);
     assert.doesNotMatch(text, /מעשנה|מרינדה:/);
     assert.match(text, /רוטב לימון/);
-    assert.match(text, /800 גרם תפוחי אדמה/);
+    assert.match(text, /5 תפוחי אדמה/);
     assert.deepEqual(JSON.parse(c.execute("JSON.stringify(state.recipe.main.steps)")), r.main.steps);
     const shopping = JSON.parse(c.execute("JSON.stringify(state.shopping)"));
     for (const line of r.main.ingredients) assert.ok(Object.values(shopping).flat().includes(line), line);
@@ -145,5 +145,30 @@ test("recipe notes and sourced tips start collapsed while cooking targets stay v
     review.querySelector('summary').click();
     assert.equal(review.open, true);
     assert.match(review.textContent, /טרם נוסה במטבח/);
+  } finally { c.dom.window.close(); }
+});
+
+test("reopening a gram-based salad shows the same piece counts in the recipe, shopping screen and clipboard", { skip: !JSDOM }, async () => {
+  const c = await setup();
+  try {
+    const recipe = Quality.normalize(fixture(), "he");
+    recipe.main.ingredients.push("350 גרם בצל");
+    recipe.sides[0].ingredients = ["700 גרם מלפפון", "700 גרם עגבנייה", "35 מ״ל מיץ לימון"];
+    c.execute(`state.recipe = ${JSON.stringify(recipe)}; state.shopping = buildShoppingList(state.recipe);`);
+    await c.execute("saveCurrentRecipe()");
+    c.execute("openSavedRecipe(state.savedRecipes[0].id)");
+    const expected = ["כ־7 מלפפונים", "כ־6 עגבניות", "כ־2 בצלים", "10 גרם מלח", "35 מ״ל מיץ לימון"];
+    const screen = c.document.getElementById("screenContent");
+    for (const line of expected) assert.ok(screen.textContent.includes(line), line);
+    c.document.getElementById("toShoppingBtn").click();
+    const entries = Array.from(screen.querySelectorAll(".check-item span"), item => item.textContent);
+    for (const line of expected) assert.ok(entries.includes(line), line);
+    let copied;
+    c.window.navigator.clipboard = { writeText: async text => { copied = text; } };
+    c.window.alert = () => {};
+    c.document.getElementById("copyList").click();
+    await settle();
+    for (const line of expected) assert.ok(copied.split("\n").includes(line), line);
+    assert.doesNotMatch(copied, /700 גרם|350 גרם/);
   } finally { c.dom.window.close(); }
 });

@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./recipe-protocols.js"));
-  else root.RecipeQuality = factory(root.RecipeProtocols);
-})(typeof window !== "undefined" ? window : this, function (Protocols) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./recipe-protocols.js"), require("./produce-quantities.js"));
+  else root.RecipeQuality = factory(root.RecipeProtocols, root.ProduceQuantities);
+})(typeof window !== "undefined" ? window : this, function (Protocols, Produce) {
   "use strict";
   const VERSION = 3;
   const SOURCE_URL = "https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures";
@@ -9,7 +9,7 @@
   const list = value => Array.isArray(value) ? value : [];
   const strings = value => Array.isArray(value) && value.every(text);
   const number = (value, min, max) => typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
-  const quantity = /^\s*(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[¼½¾])\s*(?:kg|g|grams?|kilograms?|ml|l|liters?|litres?|tbsp|tsp|tablespoons?|teaspoons?|cups?|cloves?|pieces?|units?|bunch(?:es)?|ק[״"']?ג|גרם|מ[״"']?ל|ליטר(?:ים)?|כפות|כף|כפיות|כפית|כוסות|כוס|שיני|שן|יחידות|יחידה|צרורות|צרור)(?:\s|$)/i;
+  const quantity = new RegExp(String.raw`^\s*(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[¼½¾])\s*(?:kg|g|grams?|kilograms?|ml|l|liters?|litres?|tbsp|tsp|tablespoons?|teaspoons?|cups?|cloves?|pieces?|units?|bunch(?:es)?|ק[״"']?ג|גרם|מ[״"']?ל|ליטר(?:ים)?|כפות|כף|כפיות|כפית|כוסות|כוס|שיני|שן|יחידות|יחידה|צרורות|צרור|${Produce.countNoun})(?:[\s,]|$)`, "i");
 
   // Reference guidance, not a certification or a pasteurisation model.
   function safetyReference(recipe, context = {}) {
@@ -80,6 +80,7 @@
           const amount = line.match(/^\s*(\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?/);
           const positive = amount ? Number(amount[1].replace(",", ".")) > 0 && (!amount[2] || Number(amount[2]) > 0) : /^\s*[¼½¾]/.test(line);
           if (!quantity.test(line) || !positive) issues.push(`${name}.ingredients[${i}]: positive numeric amount and explicit unit required`);
+          if (context.requireProduceCounts && Produce.needsCount(line)) issues.push(`${name}.ingredients[${i}]: give a count of whole fresh produce, including produce to slice or dice`);
           const liquidUnit = /^\s*(?:\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[¼½¾])\s*(?:ml|l|liters?|litres?|מ[״"']?ל|ליטר(?:ים)?)(?:\s|$)/i.test(line);
           const vegetable = /מלפפו|עגבני|בצל|גזר|תפוחי?\s+אדמה|חסה|\b(cucumbers?|tomato(?:es)?|onions?|carrots?|potato(?:es)?|lettuce)\b/i.test(line);
           const liquidForm = /מיץ|מחית|רסק|רוטב|ציר|\b(juice|puree|purée|paste|sauce|stock|broth)\b/i.test(line);
