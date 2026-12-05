@@ -280,12 +280,16 @@ async function updateAdminAccount(user) {
   adminAccountVerified = false;
   adminDashboardData = null;
   if (STEPS[currentStep] === "admin") goHome();
-  if (!user?.emailVerified || !user.providerData?.some(provider => provider.providerId === "google.com") || !globalThis.crypto?.subtle) return;
+  if (!user?.emailVerified || !user.providerData?.some(provider => provider.providerId === "google.com") || !globalThis.crypto?.subtle) {
+    window.SmokeAnalytics?.setAdmin(false);
+    return;
+  }
   try {
     const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.email.trim().toLowerCase()));
     const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
     if (revision !== adminAccountRevision) return;
     adminAccountVerified = fingerprint === "b1a3abe9116b57c580e9465ab51e06c6d72bddd2c7e2dc4f6fe6a94f614d5005";
+    window.SmokeAnalytics?.setAdmin(adminAccountVerified);
     renderRecipeAccountScreen();
   } catch { /* Fail closed; recipe account functionality is unaffected. */ }
 }
@@ -404,6 +408,7 @@ async function applyResolvedAssets() {
 
 function render() {
   const step = STEPS[currentStep];
+  window.SmokeAnalytics?.screen(step);
   if (closeCutPhoto && step !== "cutPhoto") {
     closeCutPhoto();
     closeCutPhoto = null;
@@ -784,6 +789,7 @@ function renderHotNow() {
           <a class="btn btn-ghost" href="${escapeHotText(video.url)}" target="_blank" rel="noopener noreferrer">${he ? "צפה ביוטיוב ↗" : "Watch on YouTube ↗"}</a>
         </article>`;
       }).join("")}`;
+    el.content.querySelectorAll(".hot-video a").forEach(link => link.addEventListener("click", () => window.SmokeAnalytics?.action("hot", "video_opened")));
     return;
   }
   const updated = new Date(state.hotUpdated);
@@ -807,6 +813,7 @@ function renderHotNow() {
     }).join("")}`;
   el.content.querySelectorAll("[data-topic]").forEach(button => {
     button.addEventListener("click", () => {
+      window.SmokeAnalytics?.action("hot", "topic_opened");
       state.selectedHot = button.dataset.topic;
       renderHotNow();
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1011,6 +1018,7 @@ function renderAskExpert() {
     if (expertState.loading) return;
     const q = String(document.getElementById("expertQuestion")?.value || "").trim();
     if (!q) return;
+    window.SmokeAnalytics?.action("expert", "submitted");
     expertState.question = q;
     expertState.loading = true;
     expertState.error = "";
@@ -1024,6 +1032,7 @@ function renderAskExpert() {
     if (result.kind === "error") {
       expertState.error = result.answer;
     } else {
+      window.SmokeAnalytics?.action("expert", "answered");
       expertState.history.push({ ...result, question: q });
       expertState.question = "";
     }
@@ -1160,6 +1169,7 @@ async function loadRecipe() {
   if (requestLanguage !== state.lang || JSON.stringify(p) !== JSON.stringify(state.preferences) || state.recipe) return false;
   state.recipe = enhanceRecipeQuality(recipe);
   state.shopping = buildShoppingList(state.recipe);
+  window.SmokeAnalytics?.action("recipe", "created");
 }
 
 function recipeHeroForCut() {
@@ -1335,6 +1345,7 @@ function renderShopping() {
   el.content.querySelectorAll("[data-check]").forEach((checkbox) => {
     checkbox.addEventListener("change", () => {
       state.shoppingChecks[checkbox.dataset.check] = checkbox.checked;
+      if (checkbox.checked) window.SmokeAnalytics?.action("shopping", "checked");
     });
   });
 
@@ -1431,6 +1442,7 @@ function renderButcherGuideResult() {
     const status = document.getElementById("butcherCopyStatus");
     try {
       await navigator.clipboard.writeText(result.request);
+      window.SmokeAnalytics?.action("butcherGuide", "copied");
       status.textContent = he ? "הבקשה הועתקה — אפשר להדביק בוואטסאפ או להראות לקצב." : "Copied — paste it in a message or show your butcher.";
     } catch {
       const field = document.getElementById("butcherManualCopy");
@@ -1484,6 +1496,7 @@ async function searchButchers() {
   renderButchers();
   try {
     await loadButchers();
+    window.SmokeAnalytics?.action("butcher", "searched");
   } catch (error) {
     state.butcherError = error.message;
   } finally {
@@ -1571,6 +1584,7 @@ function renderButchers() {
     }).join("")}
   `;
   bindButcherGuideEntry();
+  el.content.querySelectorAll(".butcher-footer a").forEach(link => link.addEventListener("click", () => window.SmokeAnalytics?.action("butcher", "maps_opened")));
   for (const [id, key] of [["filterOpenNow", "openNow"], ["filterSaturday", "saturday"]]) {
     document.getElementById(id).addEventListener("click", () => {
       state.butcherFilters[key] = !state.butcherFilters[key];
@@ -2356,6 +2370,7 @@ async function copyShoppingListToClipboard() {
   const list = Object.values(state.shopping).flat().map(ProduceQuantities.displaySaved).join("\n");
   try {
     await navigator.clipboard.writeText(list);
+    window.SmokeAnalytics?.action("shopping", "copied");
     alert(state.lang === "he" ? "הרשימה הועתקה" : "List copied");
   } catch {
     alert(state.lang === "he" ? "לא הצלחנו להעתיק" : "Copy failed");
@@ -2403,9 +2418,12 @@ async function saveCurrentRecipe() {
   const button = document.getElementById("saveRecipeBtn");
   if (button) button.disabled = true;
   try {
-    if (await recipeStore.save(savedRecipe)) showToast(state.lang === "he"
+    if (await recipeStore.save(savedRecipe)) {
+      window.SmokeAnalytics?.action("saved", "saved");
+      showToast(state.lang === "he"
       ? (state.account.user ? "המתכון נשמר בחשבון שלך" : "המתכון נשמר במכשיר הזה")
       : (state.account.user ? "Recipe saved to your account" : "Recipe saved on this device"));
+    }
   } catch {
     showToast(state.lang === "he" ? "המתכון לא נשמר. בדוק את החיבור ונסה שוב." : "Recipe was not saved. Check your connection and retry.");
   } finally { if (button) button.disabled = false; }
@@ -2477,6 +2495,7 @@ async function initRecipeAccounts(loadModule = () => import("/app/recipe-account
       onUser(user) {
         if (controller.signal.aborted) return;
         void updateAdminAccount(user);
+        if (user && !state.account.user) window.SmokeAnalytics?.action("account", "login_completed");
         if (state.account.user && state.account.user.uid !== user?.uid) {
           // Never leave the previous account's opened recipe visible after logout.
           state.recipe = null; state.shopping = {}; state.shoppingChecks = {}; state.lastOpenedRecipeId = null;
