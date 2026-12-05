@@ -11,6 +11,8 @@
       win.navigator?.doNotTrack === "1" || win.doNotTrack === "1" ||
       win.localStorage.getItem("smoke_radar_analytics_opt_out") === "true" ||
       win.localStorage.getItem("ph_optout_phc_pqdNbg2fWwDwQYwndvhi6WHpaij9oJazXv3Fig2gARoK") === "1" ||
+      win.localStorage.getItem("__ph_opt_in_out_phc_pqdNbg2fWwDwQYwndvhi6WHpaij9oJazXv3Fig2gARoK") === "0" ||
+      (doc.cookie || "").split(";").some(c => c.trim() === "__ph_opt_in_out_phc_pqdNbg2fWwDwQYwndvhi6WHpaij9oJazXv3Fig2gARoK=0") ||
       (doc.cookie || "").split(";").some(c => c.trim() === "ph_optout_phc_pqdNbg2fWwDwQYwndvhi6WHpaij9oJazXv3Fig2gARoK=1");
   } catch {}
   function uuid() {
