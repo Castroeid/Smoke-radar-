@@ -7,6 +7,7 @@ const OpenAI = require("openai");
 const app = express();
 
 app.use(cors());
+app.post("/api/app-activity", express.json({limit:"2kb"}), require("./lib/app-activity.js").makeAppActivityHandler());
 app.use(express.json());
 app.get("/install", (_req, res) => res.redirect(302, "/app/install.html"));
 app.use(express.static(path.join(__dirname, "public")));
