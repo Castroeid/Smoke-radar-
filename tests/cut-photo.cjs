@@ -4,13 +4,13 @@ const { cutPhotoHandler } = require("../lib/cut-photo.js");
 const fakeJpeg = Buffer.from([0xff, 0xd8, 0x01, 0xff, 0xd9]);
 const suggestion = { presentation: "whole_cut", labelText: "אונטריב", evidence: "label", alternatives: [], nextPhoto: "", butchery: "", status: "suggested", cutName: "אונטריב", species: "beef", cutId: "chuck_roll", observation: "שם הנתח מופיע על האריזה.", ideas: ["קדירת אונטריב עם בצל"] };
 
-async function run({ body = fakeJpeg, stage = "raw", type = "image/jpeg", value = suggestion, configured = true } = {}) {
+async function run({ body = fakeJpeg, stage = "raw", trimming, lang = "he", type = "image/jpeg", value = suggestion, configured = true } = {}) {
   const calls = [];
   const client = { chat: { completions: { create: async request => {
     calls.push(request);
     return { choices: [{ message: { content: JSON.stringify(value) } }] };
   } } } };
-  const req = { body, query: { stage, lang: "he" }, is: mime => type === mime };
+  const req = { body, query: { stage, lang, ...(trimming === undefined ? {} : {trimming}) }, is: mime => type === mime };
   const res = { code: 200, set() {}, status(code) { this.code = code; return this; }, json(data) { this.data = data; } };
   await cutPhotoHandler({ client, isConfigured: () => configured })(req, res);
   return { calls, res };
@@ -124,4 +124,32 @@ test("a cooked cut does not expose alternatives or cutting instructions", async 
   assert.equal(res.data.status,"uncertain");
   assert.deepEqual(res.data.alternatives,[]);
   assert.equal(res.data.butchery,"");
+});
+
+test("trimming stage is independent from cooking stage and sent in both languages", async () => {
+  for (const [trimming, expected] of [["before", /לפני קיצוב/], ["during", /במהלך קיצוב/], ["after", /אחרי קיצוב/], ["mixed", /משלבי קיצוב שונים/], [undefined, /שלב הקיצוב לפי המשתמש: לא ידוע/]]) {
+    const {calls,res} = await run({trimming});
+    assert.equal(res.code, 200);
+    assert.match(calls[0].messages[1].content[0].text, expected);
+    assert.match(calls[0].messages[1].content[0].text, /לפני בישול/);
+  }
+  const english = await run({trimming:"after",lang:"en"});
+  assert.match(english.calls[0].messages[1].content[0].text,/After trimming/);
+  const cooked = await run({stage:"cooked",trimming:"before"});
+  assert.match(cooked.calls[0].messages[1].content[0].text,/שלב הקיצוב לפי המשתמש: לא ידוע/);
+});
+test("invalid trimming values never reach the model", async () => {
+  for (const trimming of ["unknown-cut", "", ["before","after"]]) {
+    const {calls,res} = await run({trimming});
+    assert.equal(res.code,400);
+    assert.equal(calls.length,0);
+  }
+});
+test("an alternative labelled flank must not carry a filet description", async () => {
+  const value={...ambiguous,alternatives:[{cutId:"flank",reason:"נתח זה יכול להיות גם פילה, אך הוא רחב יותר מהפילה המוכר."},{cutId:"rump",reason:"מבנה השרירים עשוי להתאים לשייטל."}]};
+  const {res}=await run({trimming:"before",value});
+  assert(!res.data.alternatives.some(x=>x.cutId==="flank"));
+  assert(res.data.alternatives.some(x=>x.cutId==="rump"));
+  const correct=await run({value:{...ambiguous,alternatives:[{cutId:"flank",reason:"מבנה שטוח וסיבים ארוכים של פלנק."}]}});
+  assert(correct.res.data.alternatives.some(x=>x.cutId==="flank"));
 });
