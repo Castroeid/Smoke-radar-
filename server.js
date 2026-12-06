@@ -8,6 +8,12 @@ const app = express();
 
 app.use(cors());
 app.post("/api/app-activity", express.json({limit:"2kb"}), require("./lib/app-activity.js").makeAppActivityHandler());
+// The photo feature accepts at most four individually validated 1 MB JPEGs.
+app.use("/api/identify-cut", express.json({ limit: "6mb" }), (err, req, res, next) => {
+  if (err.type === "entity.too.large") return res.status(413).json({ error: "image_too_large" });
+  if (err.type === "entity.parse.failed") return res.status(400).json({ error: "invalid_image" });
+  next(err);
+});
 app.use(express.json());
 app.get("/install", (_req, res) => res.redirect(302, "/app/install.html"));
 app.use(express.static(path.join(__dirname, "public")));
