@@ -2,7 +2,7 @@
 (function (win, doc) {
   "use strict";
   const features = new Set(["recipe","butcher","butcherGuide","expert","hot","saved","cutPhoto","shopping","account"]);
-  const actions = new Set(["opened","created","submitted","answered","searched","maps_opened","copied","saved","video_opened","topic_opened","analyzed","analysis_requested","checked","login_completed"]);
+  const actions = new Set(["opened","created","submitted","answered","searched","maps_opened","copied","saved","video_opened","topic_opened","analyzed","analysis_requested","photo_added","photo_removed","result_suggested","result_uncertain","result_not_meat","analysis_failed","confirmed","rejected","corrected","manual_selected","candidate_selected","recipe_opened","checked","login_completed"]);
   let internal = false;
   try { internal = win.localStorage.getItem("smoke_radar_internal_tester") === "true"; } catch {}
   // Respect explicit browser privacy preferences and the existing local tester/opt-out flags.

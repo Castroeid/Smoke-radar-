@@ -1,0 +1,18 @@
+name: Cut photo checks
+on:
+  pull_request:
+  push:
+    branches: [main, improve-cut-photo-multiview]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check lib/cut-photo.js && node --check public/app/cut-photo.js && node --check server.js && node --check public/app/app.js && node --check public/app/analytics.js && node --check lib/app-activity.js && node --check lib/admin-dashboard.js
+      - run: node --test tests/cut-photo.cjs
