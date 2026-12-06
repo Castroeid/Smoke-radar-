@@ -1,10 +1,10 @@
 window.CutPhoto = (() => {
   const text = {
     he: {
-      prompt: "צלמו את הנתח באור טוב. אם יש אריזה עם שם הנתח, אפשר לצלם גם אותה.",
-      camera: "צילום במצלמה", gallery: "בחירה מהגלריה", preview: "התמונה שנבחרה לניתוח",
+      prompt: "צלמו עד 4 תמונות של אותו נתח באור טוב: הצד הבשרני, צד השומן, הקצוות והתווית אם קיימת. אפשר להתחיל בתמונה אחת ולהוסיף זוויות לאחר הזיהוי.",
+      camera: "הוסף צילום במצלמה", gallery: "הוסף מהגלריה", preview: "תמונה שנבחרה לניתוח", remove: "הסר תמונה", limit: "אפשר להוסיף עד 4 תמונות שונות.",
       stage: "מה מצב הנתח?", unknown: "לא בטוח", raw: "לפני בישול", cooked: "מבושל ומוכן להגשה",
-      analyze: "זהה נתח והצע רעיונות", disclosure: "בלחיצה על הזיהוי תישלח תמונה מוקטנת ל־OpenAI.",
+      analyze: "זהה נתח והצע רעיונות", disclosure: "בלחיצה על הזיהוי יישלחו התמונות המוקטנות ל־OpenAI. התוצאה היא הערכה ולא אישור של סוג הנתח או בטיחותו.",
       preparing: "מכין את התמונה…", analyzing: "בודק את התמונה…", choose: "בחרו תמונה כדי להתחיל.",
       fileError: "לא הצלחנו לפתוח את התמונה. נסו לצלם שוב או לבחור קובץ JPG או PNG.",
       tooLarge: "התמונה גדולה מדי. נסו גרסה קטנה יותר.", busy: "הזיהוי עמוס כרגע. אפשר לנסות שוב בעוד רגע.",
@@ -15,13 +15,13 @@ window.CutPhoto = (() => {
       manualCooked: "אם הנתח כבר מבושל ונפרס דק, אפשר להגיש אותו בכריך עם חרדל ומלפפון חמוץ. אם הוא מתפרק לסיבים, נסו אותו על תפוחי אדמה צלויים עם בצל.",
       manualRaw: "אפשר לבחור ציוד ושיטת בישול במחולל המתכונים.",
       stageHint: "בחרו למעלה אם הנתח לפני בישול או כבר מבושל כדי להמשיך.",
-      activeCut: "הנתח שבחרתם"
+      activeCut: "הנתח שבחרתם", alternatives: "נתחים אפשריים נוספים (לא זיהוי ודאי)", nextPhoto: "מה כדאי לצלם עכשיו?", butchery: "הכוונה לקיצוב — רק לאחר אימות מול הקצב", confirm: "זה הנתח שלי", reject: "הזיהוי לא נכון / לא בטוח", selected: "בחר נתח זה", caution: "אין לחתוך לפי הערכה חזותית בלבד. אם לא בטוחים, עוצרים ומוודאים עם הקצב."
     },
     en: {
-      prompt: "Photograph the cut in good light. If the packaging names the cut, you can photograph the label too.",
-      camera: "Take a photo", gallery: "Choose a photo", preview: "Selected cut photo",
+      prompt: "Add up to 4 photos of the same cut in good light: meat side, fat side, ends and the label if available. Start with one and add views after analysis.",
+      camera: "Add camera photo", gallery: "Add from gallery", preview: "Selected cut photo", remove: "Remove photo", limit: "Add up to 4 different photos.",
       stage: "How is the meat prepared?", unknown: "Not sure", raw: "Before cooking", cooked: "Fully cooked, ready to serve",
-      analyze: "Identify cut and suggest ideas", disclosure: "Choosing Identify sends a resized photo to OpenAI.",
+      analyze: "Identify cut and suggest ideas", disclosure: "Choosing Identify sends resized photos to OpenAI. The result is an estimate, not confirmation of the cut or its safety.",
       preparing: "Preparing photo…", analyzing: "Checking the photo…", choose: "Choose a photo to start.",
       fileError: "Could not open this image. Take another photo or choose a JPG or PNG.",
       tooLarge: "This image is too large. Try a smaller copy.", busy: "Photo analysis is busy. Try again shortly.",
@@ -31,7 +31,7 @@ window.CutPhoto = (() => {
       manual: "Know the cut? Choose manually", manualLabel: "Beef cut", placeholder: "Choose a cut",
       manualCooked: "If the cooked meat slices thinly, try a sandwich with mustard and pickles. For pull-apart meat, serve it over roasted potatoes with onions.",
       manualRaw: "Choose your equipment and cooking method in the recipe generator.",
-      stageHint: "Choose before cooking or fully cooked above to continue.", activeCut: "Your selected cut"
+      stageHint: "Choose before cooking or fully cooked above to continue.", activeCut: "Your selected cut", alternatives: "Other possible cuts (not confirmed)", nextPhoto: "What should you photograph next?", butchery: "Butchery guidance — verify with your butcher first", confirm: "This is my cut", reject: "Incorrect / not sure", selected: "Choose this cut", caution: "Do not cut based on a visual estimate alone. If unsure, stop and check with your butcher."
     }
   };
 
@@ -73,8 +73,9 @@ window.CutPhoto = (() => {
         <button type="button" class="btn btn-ghost" id="cutGalleryBtn">${t.gallery}</button>
       </div>
       <input type="file" id="cutCamera" accept="image/*" capture="environment" hidden>
-      <input type="file" id="cutGallery" accept="image/*" hidden>
-      <img id="cutPreview" alt="${t.preview}" data-ph-no-capture class="ph-no-capture" hidden>
+      <input type="file" id="cutGallery" accept="image/*" multiple hidden>
+      <div id="cutPreview" data-ph-no-capture class="ph-no-capture" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div>
+      <p class="small" id="cutPhotoCount" aria-live="polite">0 / 4</p>
       <div class="field"><label for="cutStage">${t.stage}</label>
         <select id="cutStage"><option value="unknown">${t.unknown}</option><option value="raw">${t.raw}</option><option value="cooked">${t.cooked}</option></select>
       </div>
@@ -82,7 +83,11 @@ window.CutPhoto = (() => {
       <button type="button" class="btn btn-primary" id="cutAnalyze" disabled>${t.analyze}</button>
       <p class="small" role="status" aria-live="polite" id="cutStatus">${t.choose}</p>
       <section id="cutAnswer" aria-live="polite" hidden>
-        <h2 id="cutName"></h2><p id="cutObservation"></p><h3 id="ideasTitle"></h3><ul id="cutIdeas"></ul>
+        <h2 id="cutName"></h2><p id="cutObservation"></p>
+        <div id="cutAlternatives"></div><div id="cutNextPhoto"></div><div id="cutButchery"></div>
+        <button type="button" class="btn btn-choice" id="cutConfirm" hidden>${t.confirm}</button>
+        <button type="button" class="btn btn-ghost" id="cutReject" hidden>${t.reject}</button>
+        <h3 id="ideasTitle"></h3><ul id="cutIdeas"></ul>
       </section>
       <details id="manualCutDetails"><summary>${t.manual}</summary>
         <div class="field"><label for="photoCutId">${t.manualLabel}</label><select id="photoCutId"></select></div>
@@ -94,13 +99,13 @@ window.CutPhoto = (() => {
     const stage = byId("cutStage"), analyze = byId("cutAnalyze"), status = byId("cutStatus");
     const answer = byId("cutAnswer"), manual = byId("photoCutId"), recipe = byId("photoRecipe");
     const preview = byId("cutPreview"), advice = byId("cutAdvice");
-    let fileBlob = null, previewUrl = null, prediction = null, controller = null, generation = 0;
+    let photos = [], preparing = false, prediction = null, controller = null, generation = 0, rejected = false;
     let predictionStage = null;
     manual.add(new Option(t.placeholder, ""));
     for (const cut of catalog) manual.add(new Option(cut.labels[lang], cut.id));
 
     function selectedCut() {
-      return manual.value || prediction?.cutId;
+      return manual.value;
     }
     function updateAction() {
       const selected = selectedCut();
@@ -111,13 +116,16 @@ window.CutPhoto = (() => {
         const message = stage.value === "unknown" ? t.stageHint : stage.value === "cooked" ? t.manualCooked : t.manualRaw;
         advice.textContent = manual.value ? t.activeCut + " · " + label + ". " + message : message;
       }
-      answer.hidden = Boolean(manual.value) || !prediction;
+      answer.hidden = !prediction || rejected || (Boolean(manual.value) && manual.value !== prediction.cutId);
+      byId("cutConfirm").hidden = !prediction?.cutId || Boolean(manual.value);
+      byId("cutReject").hidden = !prediction || prediction.status === "not_meat" || rejected;
       const showIdeas = predictionStage === stage.value && Boolean(prediction?.ideas.length);
       byId("cutIdeas").hidden = !showIdeas;
       byId("ideasTitle").hidden = !showIdeas;
     }
     function clearResult() {
       prediction = null;
+      rejected = false;
       manual.value = "";
       updateAction();
     }
@@ -126,35 +134,99 @@ window.CutPhoto = (() => {
       controller?.abort();
       controller = null;
     }
+    const track = name => window.SmokeAnalytics?.action("cutPhoto", name);
+    function updatePhotoControls() {
+      analyze.disabled = preparing || Boolean(controller) || photos.length === 0;
+      byId("cutCameraBtn").disabled = preparing || photos.length >= 4;
+      byId("cutGalleryBtn").disabled = preparing || photos.length >= 4;
+      byId("cutPhotoCount").textContent = photos.length + " / 4";
+    }
+    function renderPreviews() {
+      preview.replaceChildren();
+      photos.forEach((photo, i) => {
+        const wrap = document.createElement("div");
+        const image = document.createElement("img");
+        image.src = photo.url;
+        image.alt = t.preview + " " + (i + 1);
+        image.className = "ph-no-capture";
+        image.setAttribute("data-ph-no-capture", "");
+        image.style.cssText = "width:100%;height:110px;object-fit:contain;border-radius:8px";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn btn-ghost";
+        remove.textContent = t.remove + " " + (i + 1);
+        remove.disabled = preparing;
+        remove.onclick = () => {
+          invalidate();
+          URL.revokeObjectURL(photo.url);
+          photos = photos.filter(item => item !== photo);
+          clearResult();
+          track("photo_removed");
+          status.textContent = photos.length ? "" : t.choose;
+          renderPreviews();
+        };
+        wrap.append(image, remove);
+        preview.append(wrap);
+      });
+      updatePhotoControls();
+    }
     function releasePreview() {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = null;
-      fileBlob = null;
-      preview.removeAttribute("src");
-      preview.hidden = true;
+      for (const photo of photos) URL.revokeObjectURL(photo.url);
+      photos = [];
+      preview.replaceChildren();
     }
     async function selectFile(input) {
-      const file = input.files[0];
-      if (!file) return;
+      const files = Array.from(input.files || []);
       input.value = "";
+      if (!files.length || preparing) return;
+      if (files.length > 4 - photos.length) { status.textContent = t.limit; return; }
       invalidate();
       const turn = generation;
-      releasePreview();
       clearResult();
-      analyze.disabled = true;
+      preparing = true;
       status.textContent = t.preparing;
+      renderPreviews();
       try {
-        const blob = await resize(file, t.tooLarge);
-        if (generation !== turn) return;
-        fileBlob = blob;
-        previewUrl = URL.createObjectURL(blob);
-        preview.src = previewUrl;
-        preview.hidden = false;
-        analyze.disabled = false;
-        status.textContent = "";
+        for (const file of files) {
+          const blob = await resize(file, t.tooLarge);
+          if (generation !== turn) return;
+          const base64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(",")[1]);
+            reader.onerror = () => reject(Error("format"));
+            reader.readAsDataURL(blob);
+          });
+          if (generation !== turn) return;
+          if (photos.some(photo => photo.base64 === base64)) {
+            status.textContent = t.limit;
+            continue;
+          }
+          photos.push({ base64, url: URL.createObjectURL(blob) });
+          track("photo_added");
+        }
+        if (status.textContent === t.preparing) status.textContent = "";
       } catch (error) {
         if (generation === turn) status.textContent = error.message === t.tooLarge ? t.tooLarge : t.fileError;
+      } finally {
+        if (generation === turn) { preparing = false; renderPreviews(); }
       }
+    }
+    function chooseCut(id, action) {
+      if (!catalog.some(cut => cut.id === id)) return;
+      manual.value = id;
+      byId("manualCutDetails").open = true;
+      track(action);
+      updateAction();
+    }
+    function renderDetail(id, heading, content) {
+      const target = byId(id);
+      target.replaceChildren();
+      if (!content) return;
+      const title = document.createElement("h3");
+      title.textContent = heading;
+      const body = document.createElement("p");
+      body.textContent = content;
+      target.append(title, body);
     }
     for (const id of ["cutCamera", "cutGallery"]) {
       const input = byId(id);
@@ -163,27 +235,40 @@ window.CutPhoto = (() => {
     }
     stage.onchange = () => {
       if (controller) invalidate();
-      analyze.disabled = !fileBlob;
-      if (fileBlob) status.textContent = "";
+      clearResult();
+      updatePhotoControls();
+      if (photos.length && !preparing) status.textContent = "";
       updateAction();
     };
-    manual.onchange = updateAction;
+    manual.onchange = () => {
+      if (manual.value) track(prediction ? (manual.value === prediction.cutId ? "confirmed" : "corrected") : "manual_selected");
+      updateAction();
+    };
+    byId("cutConfirm").onclick = () => { if (prediction?.cutId) chooseCut(prediction.cutId, "confirmed"); };
+    byId("cutReject").onclick = () => {
+      rejected = true;
+      manual.value = "";
+      byId("manualCutDetails").open = true;
+      track("rejected");
+      updateAction();
+      manual.focus();
+    };
     recipe.onclick = () => {
-      if (stage.value === "raw" && selectedCut()) openRecipe(selectedCut(), manual.value ? "beef" : prediction.species);
+      if (stage.value === "raw" && selectedCut()) { const inferred = manual.value === prediction?.cutId && ["beef", "lamb", "veal"].includes(prediction.species); track("recipe_opened"); openRecipe(selectedCut(), inferred ? prediction.species : "beef"); }
     };
     analyze.onclick = async () => {
-      if (!fileBlob || controller) return;
+      if (!photos.length || controller || preparing) return;
       window.SmokeAnalytics?.action("cutPhoto", "analysis_requested");
       invalidate();
       const turn = generation;
       controller = new AbortController();
-      analyze.disabled = true;
+      updatePhotoControls();
       clearResult();
       status.textContent = t.analyzing;
       try {
         const params = new URLSearchParams({ lang, stage: stage.value });
         const response = await fetch("/api/identify-cut?" + params, {
-          method: "POST", headers: { "Content-Type": "image/jpeg" }, body: fileBlob, signal: controller.signal
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({images: photos.map(photo => photo.base64)}), signal: controller.signal
         });
         if (!response.ok) {
           const errors = { 400: t.fileError, 413: t.tooLarge, 415: t.fileError, 429: t.busy };
@@ -193,9 +278,27 @@ window.CutPhoto = (() => {
         if (generation !== turn) return;
         window.SmokeAnalytics?.action("cutPhoto", "analyzed");
         prediction = result;
+        track(result.status === "suggested" ? "result_suggested" : result.status === "uncertain" ? "result_uncertain" : "result_not_meat");
         predictionStage = stage.value;
         byId("cutName").textContent = result.status === "suggested" ? t.suggested + " · " + result.cutName : t[result.status];
         byId("cutObservation").textContent = result.observation;
+        const alternatives = byId("cutAlternatives");
+        alternatives.replaceChildren();
+        if (result.alternatives?.length) {
+          const heading = document.createElement("h3"); heading.textContent = t.alternatives; alternatives.append(heading);
+          for (const item of result.alternatives) {
+            const row = document.createElement("div");
+            const label = document.createElement("p"); label.textContent = item.name + (item.reason ? " — " + item.reason : "");
+            row.append(label);
+            if (catalog.some(cut => cut.id === item.cutId)) {
+              const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-ghost"; button.textContent = t.selected;
+              button.onclick = () => chooseCut(item.cutId, "corrected"); row.append(button);
+            }
+            alternatives.append(row);
+          }
+        }
+        renderDetail("cutNextPhoto", t.nextPhoto, result.nextPhoto);
+        renderDetail("cutButchery", t.butchery, result.butchery ? result.butchery + " " + t.caution : "");
         const list = byId("cutIdeas");
         list.replaceChildren();
         for (const idea of result.ideas) {
@@ -208,11 +311,11 @@ window.CutPhoto = (() => {
         status.textContent = "";
         answer.scrollIntoView?.({ block: "nearest" });
       } catch (error) {
-        if (generation === turn) status.textContent = [t.fileError, t.tooLarge, t.busy].includes(error.message) ? error.message : t.unavailable;
+        if (generation === turn) { track("analysis_failed"); status.textContent = [t.fileError, t.tooLarge, t.busy].includes(error.message) ? error.message : t.unavailable; }
       } finally {
         if (generation === turn) {
           controller = null;
-          analyze.disabled = !fileBlob;
+          updatePhotoControls();
         }
       }
     };
