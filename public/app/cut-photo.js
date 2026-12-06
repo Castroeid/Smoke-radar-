@@ -4,6 +4,7 @@ window.CutPhoto = (() => {
       prompt: "צלמו עד 4 תמונות של אותו נתח באור טוב: הצד הבשרני, צד השומן, הקצוות והתווית אם קיימת. אפשר להתחיל בתמונה אחת ולהוסיף זוויות לאחר הזיהוי.",
       camera: "הוסף צילום במצלמה", gallery: "הוסף מהגלריה", preview: "תמונה שנבחרה לניתוח", remove: "הסר תמונה", limit: "אפשר להוסיף עד 4 תמונות שונות.",
       stage: "מה מצב הנתח?", unknown: "לא בטוח", raw: "לפני בישול", cooked: "מבושל ומוכן להגשה",
+      trimStage: "באיזה שלב של הקיצוב צולמו התמונות?", trimUnknown: "לא בטוח / לא רלוונטי", trimBefore: "לפני קיצוב / ניקוי", trimDuring: "במהלך הקיצוב", trimAfter: "אחרי קיצוב / ניקוי", trimMixed: "תמונות לפני ואחרי קיצוב", trimHelp: "גם שומן, קרומים ושרירים שהוסרו בקיצוב יכולים להשפיע על הזיהוי.",
       analyze: "זהה נתח והצע רעיונות", disclosure: "בלחיצה על הזיהוי יישלחו התמונות המוקטנות ל־OpenAI. התוצאה היא הערכה ולא אישור של סוג הנתח או בטיחותו.",
       preparing: "מכין את התמונה…", analyzing: "בודק את התמונה…", choose: "בחרו תמונה כדי להתחיל.",
       fileError: "לא הצלחנו לפתוח את התמונה. נסו לצלם שוב או לבחור קובץ JPG או PNG.",
@@ -21,6 +22,7 @@ window.CutPhoto = (() => {
       prompt: "Add up to 4 photos of the same cut in good light: meat side, fat side, ends and the label if available. Start with one and add views after analysis.",
       camera: "Add camera photo", gallery: "Add from gallery", preview: "Selected cut photo", remove: "Remove photo", limit: "Add up to 4 different photos.",
       stage: "How is the meat prepared?", unknown: "Not sure", raw: "Before cooking", cooked: "Fully cooked, ready to serve",
+      trimStage: "At what trimming stage were the photos taken?", trimUnknown: "Not sure / not applicable", trimBefore: "Before trimming", trimDuring: "During trimming", trimAfter: "After trimming", trimMixed: "Before and after trimming photos", trimHelp: "Fat, membranes and muscles removed during trimming can affect identification.",
       analyze: "Identify cut and suggest ideas", disclosure: "Choosing Identify sends resized photos to OpenAI. The result is an estimate, not confirmation of the cut or its safety.",
       preparing: "Preparing photo…", analyzing: "Checking the photo…", choose: "Choose a photo to start.",
       fileError: "Could not open this image. Take another photo or choose a JPG or PNG.",
@@ -79,6 +81,10 @@ window.CutPhoto = (() => {
       <div class="field"><label for="cutStage">${t.stage}</label>
         <select id="cutStage"><option value="unknown">${t.unknown}</option><option value="raw">${t.raw}</option><option value="cooked">${t.cooked}</option></select>
       </div>
+      <div class="field" id="cutTrimmingField"><label for="cutTrimming">${t.trimStage}</label>
+        <select id="cutTrimming"><option value="unknown">${t.trimUnknown}</option><option value="before">${t.trimBefore}</option><option value="during">${t.trimDuring}</option><option value="after">${t.trimAfter}</option><option value="mixed">${t.trimMixed}</option></select>
+        <small>${t.trimHelp}</small>
+      </div>
       <small>${t.disclosure}</small>
       <button type="button" class="btn btn-primary" id="cutAnalyze" disabled>${t.analyze}</button>
       <p class="small" role="status" aria-live="polite" id="cutStatus">${t.choose}</p>
@@ -96,7 +102,7 @@ window.CutPhoto = (() => {
       <button id="photoRecipe" type="button" class="btn btn-primary" hidden>${t.recipe}</button>
     </section>`;
     const byId = id => root.querySelector("#" + id);
-    const stage = byId("cutStage"), analyze = byId("cutAnalyze"), status = byId("cutStatus");
+    const stage = byId("cutStage"), trimming = byId("cutTrimming"), analyze = byId("cutAnalyze"), status = byId("cutStatus");
     const answer = byId("cutAnswer"), manual = byId("photoCutId"), recipe = byId("photoRecipe");
     const preview = byId("cutPreview"), advice = byId("cutAdvice");
     let photos = [], preparing = false, prediction = null, controller = null, generation = 0, rejected = false;
@@ -233,17 +239,20 @@ window.CutPhoto = (() => {
       byId(id + "Btn").onclick = () => input.click();
       input.onchange = () => selectFile(input);
     }
-    stage.onchange = () => {
+    function contextChanged() {
       if (controller) invalidate();
       // Preserve an explicit user selection when they change the preparation stage.
-      // The old stage-specific AI answer is no longer valid.
+      // The old context-specific AI answer is no longer valid.
+      byId("cutTrimmingField").hidden = stage.value === "cooked";
       prediction = null;
       predictionStage = null;
       rejected = false;
       updatePhotoControls();
       if (photos.length && !preparing) status.textContent = "";
       updateAction();
-    };
+    }
+    stage.onchange = contextChanged;
+    trimming.onchange = contextChanged;
     manual.onchange = () => {
       if (manual.value) track(prediction?.cutId ? (manual.value === prediction.cutId ? "confirmed" : "corrected") : "manual_selected");
       updateAction();
@@ -270,7 +279,7 @@ window.CutPhoto = (() => {
       clearResult();
       status.textContent = t.analyzing;
       try {
-        const params = new URLSearchParams({ lang, stage: stage.value });
+        const params = new URLSearchParams({ lang, stage: stage.value, trimming: stage.value === "cooked" ? "unknown" : trimming.value });
         const response = await fetch("/api/identify-cut?" + params, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({images: photos.map(photo => photo.base64)}), signal: controller.signal
         });
@@ -295,7 +304,7 @@ window.CutPhoto = (() => {
             const label = document.createElement("p"); label.textContent = item.name + (item.reason ? " — " + item.reason : "");
             row.append(label);
             if (catalog.some(cut => cut.id === item.cutId)) {
-              const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-ghost"; button.textContent = t.selected;
+              const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-ghost"; button.textContent = lang === "he" ? "בחר " + item.name : "Choose " + item.name;
               button.onclick = () => chooseCut(item.cutId, prediction?.cutId ? "corrected" : "candidate_selected"); row.append(button);
             }
             alternatives.append(row);
