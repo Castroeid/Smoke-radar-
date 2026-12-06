@@ -2637,7 +2637,7 @@ function getLegalContent(type) {
       title: "Privacy Policy",
       paragraphs: [
         "The app may collect anonymous usage analytics.",
-        "When you choose to analyze a cut photo, a resized image goes to the Smoke Radar server and OpenAI.",
+        "When you choose to analyze a cut, up to four resized photos go to the Smoke Radar server and OpenAI. Anonymous feature analytics may record identification outcomes and user actions, not the photos.",
         "Location, if used, is only for nearby butcher and search results.",
         "Without sign-in, saved recipes are stored in this browser. Clearing browser data can remove them.",
         "When account sign-in is enabled and you choose Google or Facebook, Firebase manages authentication and stores your user identifier and profile information such as name and email. Smoke Radar does not receive your Google or Facebook password.",
