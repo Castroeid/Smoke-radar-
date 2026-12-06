@@ -235,7 +235,11 @@ window.CutPhoto = (() => {
     }
     stage.onchange = () => {
       if (controller) invalidate();
-      clearResult();
+      // Preserve an explicit user selection when they change the preparation stage.
+      // The old stage-specific AI answer is no longer valid.
+      prediction = null;
+      predictionStage = null;
+      rejected = false;
       updatePhotoControls();
       if (photos.length && !preparing) status.textContent = "";
       updateAction();
