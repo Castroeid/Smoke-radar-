@@ -279,6 +279,9 @@ async function updateAdminAccount(user) {
   const revision = ++adminAccountRevision;
   adminAccountVerified = false;
   adminDashboardData = null;
+  adminFeatureRange = "today";
+  adminIncludeAdmin = false;
+  adminExpandedFeatures.clear();
   if (STEPS[currentStep] === "admin") goHome();
   if (!user?.emailVerified || !user.providerData?.some(provider => provider.providerId === "google.com") || !globalThis.crypto?.subtle) {
     window.SmokeAnalytics?.setAdmin(false);
@@ -297,6 +300,9 @@ async function updateAdminAccount(user) {
 let adminDashboardData = null;
 let adminDashboardLoading = false;
 let adminDashboardRequest = 0;
+let adminFeatureRange = "today";
+let adminIncludeAdmin = false;
+const adminExpandedFeatures = new Set();
 // Refresh only while the owner is viewing the dashboard in the foreground.
 window.setInterval(() => {
   if (STEPS[currentStep] === "admin" && !document.hidden && !adminDashboardLoading) void refreshAdminDashboard();
@@ -480,12 +486,16 @@ async function refreshAdminDashboard() {
   try {
     const token = await recipeAccountClient.adminToken();
     if (!token) throw new Error("no-token");
-    const response = await fetch("/api/admin-dashboard", {headers:{Authorization:"Bearer "+token},cache:"no-store"});
+    const filters = new URLSearchParams({range:adminFeatureRange,includeAdmin:adminIncludeAdmin?"1":"0"});
+    const response = await fetch("/api/admin-dashboard?"+filters, {headers:{Authorization:"Bearer "+token},cache:"no-store"});
     if (!response.ok) throw new Error("request-failed");
     const data = await response.json();
     if (revision === adminAccountRevision && request === adminDashboardRequest) adminDashboardData = data;
   } catch {
-    if (revision === adminAccountRevision && request === adminDashboardRequest) adminDashboardData = adminDashboardData?.metrics ? {...adminDashboardData,status:"stale"} : {status:"unavailable"};
+    if (revision === adminAccountRevision && request === adminDashboardRequest) {
+      adminDashboardData = adminDashboardData ? {...adminDashboardData,status:"stale",
+        featureReport:adminDashboardData.featureReport ? {...adminDashboardData.featureReport,status:"stale"} : null} : {status:"unavailable"};
+    }
   } finally {
     if (request === adminDashboardRequest) {
       adminDashboardLoading = false;
@@ -512,13 +522,35 @@ function renderAdminDashboard() {
     ["butcherGuide",tr("מה לשאול את הקצב","Butcher guide"),["copied"]],
     ["expert",tr("שאל את המומחה","Ask the expert"),["submitted","answered"]],
     ["hot",tr("רדאר טרנדים","Trend radar"),["topic_opened","video_opened"]],
-    ["saved",tr("מתכונים שמורים","Saved recipes"),["saved"]],
-    ["cutPhoto",tr("זיהוי נתח","Cut identification"),["analysis_requested","analyzed","result_uncertain","confirmed","corrected","candidate_selected","rejected","analysis_failed"]],
+    ["saved",tr("מתכונים שמורים","Saved recipes"),["saved","recipe_opened"]],
+    ["cutPhoto",tr("זיהוי נתח","Cut identification"),["photo_added","photo_removed","analysis_requested","analyzed","result_suggested","result_uncertain","result_not_meat","confirmed","corrected","manual_selected","candidate_selected","rejected","analysis_failed"]],
     ["shopping",tr("רשימת קניות","Shopping list"),["checked","copied"]],
     ["account",tr("התחברות","Sign-in"),["login_completed"]]
   ];
   const labels = {created:tr("נוצרו","Created"),searched:tr("חיפושים מוצלחים","Successful searches"),maps_opened:tr("פתיחת מפות","Maps opened"),copied:tr("העתקות","Copies"),submitted:tr("שאלות","Questions"),answered:tr("תשובות","Answers"),topic_opened:tr("נושאים","Topics"),video_opened:tr("סרטונים","Videos"),saved:tr("שמירות","Saves"),analysis_requested:tr("בקשות","Requests"),analyzed:tr("תוצאות","Results"),result_uncertain:tr("זיהוי לא ודאי","Uncertain"),confirmed:tr("אישורי משתמש","User confirmations"),corrected:tr("תיקונים","Corrections"),candidate_selected:tr("בחירת חלופה","Candidate selections"),rejected:tr("דחיות","Rejections"),analysis_failed:tr("ניתוחים שנכשלו","Analysis failures"),checked:tr("סימון מצרכים","Items checked"),login_completed:tr("התחברויות","Sign-ins")};
-  const featureCount = (key,action) => app ? (app.features?.[key]?.[action]?.today ?? 0) : "—";
+  Object.assign(labels,{opened:tr("פתיחות","Opens"),recipe_opened:tr("פתיחת מתכון שמור","Saved recipe opened"),photo_added:tr("הוספת תמונות","Photos added"),photo_removed:tr("הסרת תמונות","Photos removed"),result_suggested:tr("זיהוי מוצע","Suggested result"),result_not_meat:tr("תמונה שאינה בשר","Not meat"),manual_selected:tr("בחירת נתח ידנית","Manual selection")});
+  const ranges = [["today",tr("היום","Today")],["yesterday",tr("אתמול","Yesterday")],["7d",tr("7 ימים","7 days")],["30d",tr("30 ימים","30 days")],["all",tr("כל התקופה","All time")]];
+  const report = d?.featureReport?.range === adminFeatureRange && d?.featureReport?.includeAdmin === adminIncludeAdmin ? d.featureReport : null;
+  const reportData = report?.features;
+  const completionLabels = {recipe:labels.created,butcher:labels.searched,butcherGuide:labels.copied,expert:labels.answered,hot:labels.video_opened,saved:labels.saved,cutPhoto:labels.analyzed,shopping:labels.checked+" / "+labels.copied};
+  const reportStatus = adminDashboardLoading ? tr("טוען נתוני פיצ׳רים…","Loading feature data…") : report?.status==="ok" ? tr("נתונים התקבלו מ־PostHog","Data received from PostHog") : report?.status==="stale" ? tr("הרענון נכשל — מוצגת המדידה הקודמת","Refresh failed — previous measurement shown") : tr("נתוני הפירוט אינם זמינים כרגע","Feature details are currently unavailable");
+  const featureHTML = featureRows.map(([key,label,actionKeys])=>{
+    const f = reportData?.[key];
+    const actionList = [...new Set([...(key==="account"?[]:["opened"]),...actionKeys,...Object.keys(f?.actions||{})])];
+    const opens = f ? (f.actions.opened?.total ?? 0) : null;
+    const rate = f?.rate == null ? "—" : f.rate+"%";
+    return '<details class="admin-feature-detail" data-feature="'+key+'" '+(adminExpandedFeatures.has(key)?"open":"")+'>'+
+      '<summary><span class="admin-feature-name">'+label+'</span><span class="admin-feature-summary">'+
+      (key==="account"?labels.login_completed+": "+esc(f?(f.actions.login_completed?.total??0):null):labels.opened+": "+esc(opens))+
+      ' · '+tr("מכשירים","Devices")+": "+esc(f?.devices)+'</span></summary>'+
+      '<div class="admin-feature-body"><div class="admin-feature-stats">'+appKpi(f?.total,tr("סך אירועים","Total events"))+appKpi(f?.devices,tr("מכשירים ייחודיים","Unique devices"))+appKpi(rate,tr("שיעור השלמה","Completion rate"))+'</div>'+
+      '<p class="small">'+tr("פעילות אחרונה: ","Last activity: ")+esc(date(f?.lastAt))+'</p>'+
+      '<p class="small">'+(completionLabels[key]?tr("פעולת יעד: ","Target action: ")+esc(completionLabels[key])+" · "+tr("ביקורים שהשלימו: ","Completed visits: ")+esc(f?.completedVisits)+" / "+esc(f?.openedVisits):tr("אין אירוע פתיחה נפרד להתחברות; שיעור השלמה אינו זמין.","Sign-in has no separate open event; completion rate is unavailable."))+'</p>'+
+      '<div class="admin-action-list">'+actionList.map(action=>{
+        const a=f?.actions?.[action];
+        return '<div><span>'+esc(labels[action]||action)+'</span><strong>'+esc(f?(a?.total??0):null)+'</strong><small>'+tr("מכשירים: ","Devices: ")+esc(f?(a?.devices??0):null)+' · '+tr("אחרון: ","Last: ")+esc(date(a?.lastAt))+'</small></div>';
+      }).join("")+'</div></div></details>';
+  }).join("");
   const status = adminDashboardLoading ? tr("מעדכן נתונים…","Refreshing…") : d?.status === "ok" ? tr("נתוני PostHog אומתו","PostHog data verified") : d?.status === "partial" ? tr("חלק מהנתונים אינם זמינים","Some analytics are unavailable") : d?.status === "stale" ? tr("לא ניתן לרענן — מוצגת מדידה קודמת","Refresh failed — prior data shown") : d?.status === "not_configured" ? tr("חיבור הקריאה ל-PostHog טרם הוגדר בשרת","PostHog server read access is not configured") : tr("נתונים אינם זמינים כרגע","Data is currently unavailable");
   el.content.innerHTML = '<section class="card admin-dashboard" dir="'+(he?"rtl":"ltr")+'">'+
     '<header class="admin-brand"><img src="/app/icons/icon-192.png" alt="" width="56" height="56"><div><strong>SMOKE RADAR</strong><p>'+tr("מרכז ניהול ובקרה","Admin control center")+'</p></div></header>'+
@@ -534,10 +566,28 @@ function renderAdminDashboard() {
     '<p class="small" dir="auto">'+tr("תקופה (UTC): ","Period (UTC): ")+esc(d?.period?.from)+' – '+esc(d?.period?.to)+'</p>'+
     '<div class="admin-kpis">'+metric("visitors",tr("מבקרים באתר","Site visitors"))+metric("sessions",tr("ביקורים","Sessions"))+metric("views",tr("צפיות","Page views"))+'</div>'+
     '<p class="small">'+tr("פעילות אדמין מסומנת ומוחרגת ממדידת האפליקציה לאחר זיהוי החשבון; הסינון עדיין דורש אימות בפועל.","Identified admin visits are marked and excluded from app metrics; exclusion still needs production verification.")+'</p>'+
-    '<h3>'+tr("שימוש בפיצ׳רים היום","Feature usage today")+'</h3><div class="admin-features">'+featureRows.map(([key,label,actions])=>'<div><span>'+label+'</span><small>'+[...(key==="account"?[]:[tr("פתיחות","Opens")+": "+esc(featureCount(key,"opened"))]),...actions.map(action=>labels[action]+": "+esc(featureCount(key,action)))].join(" · ")+'</small></div>').join("")+'</div>'+
+    '<h3>'+tr("שימוש בפיצ׳רים — פירוט","Feature usage — details")+'</h3>'+
+    '<div class="admin-filter-panel"><label for="adminFeatureRange">'+tr("תקופה (שעון ישראל)","Period (Israel time)")+'</label><select id="adminFeatureRange" '+(adminDashboardLoading?"disabled":"")+'>'+ranges.map(([value,label])=>'<option value="'+value+'" '+(value===adminFeatureRange?"selected":"")+'>'+label+'</option>').join("")+'</select>'+
+    '<label class="admin-include-admin"><input type="checkbox" id="adminIncludeAdmin" '+(adminIncludeAdmin?"checked ":"")+(adminDashboardLoading?"disabled":"")+'>'+tr("כלול פעילות אדמין לצורך בדיקה","Include admin activity for testing")+'</label></div>'+
+    '<p class="small" role="status">'+esc(reportStatus)+' · '+tr("עדכון פירוט: ","Details updated: ")+esc(date(report?.checkedAt))+' · '+tr("ניסיון קריאה: ","Read attempt: ")+esc(date(report?.lastAttemptAt))+'</p>'+
+    '<p class="small">'+tr("הסינון חל על פירוט הפיצ׳רים; מדדי הסקירה למעלה נשארים בתקופות המקוריות. כל התקופה = נתונים שנשמרו ב־PostHog מאז תחילת האיסוף. אפס = לא נרשם אירוע, ולא הוכחה שלא היה שימוש. מכשירים/דפדפנים אינם אנשים ייחודיים. שיעור ההשלמה הוא אחוז ביקורים שנמדדה בהם פתיחה ופעולת יעד אחריה בתוך התקופה, ללא ספירה חוזרת באותו ביקור.","Filters apply to feature details; overview KPIs retain their original periods. All time covers retained PostHog events since tracking began. Zero means no recorded event, not proof of no usage. Devices/browsers are not unique people. Completion rate is the share of visits with a recorded open followed by a target action within the period, counted once per visit.")+'</p>'+
+    '<div class="admin-feature-details">'+featureHTML+'</div>'+
     '<button type="button" id="adminRefreshBtn" class="btn btn-ghost" '+(adminDashboardLoading?"disabled":"")+'>'+tr("רענן נתונים","Refresh data")+'</button>'+
     '<button type="button" id="adminRadarBtn" class="btn btn-ghost">'+tr("פתח רדאר מגמות באפליקציה","Open in-app trend radar")+'</button>'+
     '<p class="small">'+tr("דוח המחקר האוטומטי המלא עדיין נשמר במרחב העבודה הנפרד.","The full automated research report remains in the separate workspace.")+'</p></section>';
+  document.getElementById("adminFeatureRange")?.addEventListener("change",event=>{
+    if (adminDashboardLoading || !ranges.some(([value])=>value===event.target.value)) return;
+    adminFeatureRange=event.target.value; void refreshAdminDashboard();
+  });
+  document.getElementById("adminIncludeAdmin")?.addEventListener("change",event=>{
+    if (adminDashboardLoading) return;
+    adminIncludeAdmin=event.target.checked; void refreshAdminDashboard();
+  });
+  el.content.querySelectorAll(".admin-feature-detail").forEach(detail=>detail.addEventListener("toggle",()=>{
+    if (!detail.isConnected) return;
+    if (detail.open) adminExpandedFeatures.add(detail.dataset.feature);
+    else adminExpandedFeatures.delete(detail.dataset.feature);
+  }));
   document.getElementById("adminRefreshBtn")?.addEventListener("click", refreshAdminDashboard);
   document.getElementById("adminRadarBtn")?.addEventListener("click", async () => {
     if (!adminAccountVerified) return;
