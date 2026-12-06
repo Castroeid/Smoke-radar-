@@ -11,21 +11,14 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Resolve dependencies
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Emit verified lockfile for initial review
-        run: node -e 'const s=require("fs").readFileSync("package-lock.json","utf8"); for(let i=0;i<s.length;i+=2000) console.log("LOCK_CHUNK "+JSON.stringify(s.slice(i,i+2000)));'
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Production vulnerability report
-        run: |
-          npm audit --omit=dev --json > audit.json || true
-          node -e 'const a=require("./audit.json"); if(a.error || !a.metadata) { console.error(a.error || "Missing audit metadata"); process.exit(1); } console.log(JSON.stringify({metadata:a.metadata,vulnerabilities:a.vulnerabilities},null,2));'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dependency-audit
-          path: |
-            audit.json
-            package-lock.json
-          retention-days: 7
+        run: npm audit --omit=dev --audit-level=high
+      - name: Regression tests with locked dependencies
+        run: node --test tests/cut-photo.cjs tests/app-analytics.cjs test/admin-feature-report.test.js test/screen-refresh-posthog.test.js
