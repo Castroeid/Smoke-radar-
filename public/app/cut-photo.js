@@ -241,7 +241,7 @@ window.CutPhoto = (() => {
       updateAction();
     };
     manual.onchange = () => {
-      if (manual.value) track(prediction ? (manual.value === prediction.cutId ? "confirmed" : "corrected") : "manual_selected");
+      if (manual.value) track(prediction?.cutId ? (manual.value === prediction.cutId ? "confirmed" : "corrected") : "manual_selected");
       updateAction();
     };
     byId("cutConfirm").onclick = () => { if (prediction?.cutId) chooseCut(prediction.cutId, "confirmed"); };
@@ -292,7 +292,7 @@ window.CutPhoto = (() => {
             row.append(label);
             if (catalog.some(cut => cut.id === item.cutId)) {
               const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-ghost"; button.textContent = t.selected;
-              button.onclick = () => chooseCut(item.cutId, "corrected"); row.append(button);
+              button.onclick = () => chooseCut(item.cutId, prediction?.cutId ? "corrected" : "candidate_selected"); row.append(button);
             }
             alternatives.append(row);
           }
