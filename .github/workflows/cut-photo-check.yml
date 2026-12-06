@@ -16,3 +16,5 @@ jobs:
           node-version: '22'
       - run: node --check lib/cut-photo.js && node --check public/app/cut-photo.js && node --check server.js && node --check public/app/app.js && node --check public/app/analytics.js && node --check lib/app-activity.js && node --check lib/admin-dashboard.js
       - run: node --test tests/cut-photo.cjs
+
+      - run: node --test tests/app-analytics.cjs test/admin-feature-report.test.js test/screen-refresh-posthog.test.js

@@ -11,10 +11,11 @@ test("PostHog timestamps distinguish real attempts, cached refresh, and failed r
   const handler = makeAdminDashboardHandler({
     getConfig: () => ({enabled:true,config:{}}), env:{POSTHOG_ADMIN_READ_KEY:"test"},
     clock: () => now, verify: async () => true,
-    fetcher: async () => {
+    fetcher: async (_url, options) => {
       calls++;
       if (fail) return {ok:false};
-      return {ok:true,json:async()=>({results:["visitors","sessions","views"].map(key=>({key,value:2,previous:0}))})};
+      const query = JSON.parse(options.body).query;
+      return {ok:true,json:async()=>({results:query.kind==="WebOverviewQuery"?["visitors","sessions","views"].map(key=>({key,value:2,previous:0})):[]})};
     }
   });
   async function read() {
@@ -27,13 +28,13 @@ test("PostHog timestamps distinguish real attempts, cached refresh, and failed r
   assert.equal(first.lastAttemptAt,now.toISOString());
   now = new Date("2026-12-05T12:00:30Z");
   assert.deepEqual(await read(),first);
-  assert.equal(calls,1);
+  assert.equal(calls,2);
   now = new Date("2026-12-05T12:01:01Z"); fail = true;
   const stale = await read();
   assert.equal(stale.status,"stale");
   assert.equal(stale.checkedAt,first.checkedAt);
   assert.equal(stale.lastAttemptAt,now.toISOString());
-  assert.equal(calls,2);
+  assert.equal(calls,4);
   fail = false; now = new Date("2026-12-05T12:02:00Z");
   const fresh = await read();
   assert.equal(fresh.status,"ok");

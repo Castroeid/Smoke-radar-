@@ -40,14 +40,14 @@
       }).catch(()=>{if(attempt===0) win.setTimeout(()=>deliver(item,1),1500);});
     } catch {}
   }
-  let visitId = newVisit(), started = false, lastScreen = null, lastHiddenAt = 0, admin = false;
+  let visitId = newVisit(), started = false, lastScreen = null, lastHiddenAt = 0, admin = false, adminTesting = false;
   function newVisit() {
     try { return uuid(); } catch { internal=true; return ""; }
   }
   function send(event, feature, action) {
-    if (internal || (admin && event !== "app_admin_session")) return;
+    if (internal || (admin && !adminTesting && event !== "app_admin_session")) return;
     try {
-      deliver({event,device_id:deviceId,visit_id:visitId,event_id:uuid(),...(feature ? {feature,action} : {})});
+      deliver({event,device_id:deviceId,visit_id:visitId,event_id:uuid(),...(admin && adminTesting ? {admin_test:true} : {}),...(feature ? {feature,action} : {})});
     } catch { /* analytics must never block use of the app */ }
   }
   function start() {
@@ -68,11 +68,24 @@
   function setAdmin(value) {
     const next = value === true;
     if (next === admin) return;
+    adminTesting = false;
     if (next) { admin = true; send("app_admin_session"); }
     else {
       admin = false; visitId = newVisit(); started = false; lastScreen = null;
       start();
     }
+  }
+  // Explicit, session-only owner opt-in; never override browser privacy settings.
+  function setAdminTesting(value) {
+    const next = value === true && admin && !internal;
+    if (next === adminTesting) return adminTesting;
+    adminTesting = next;
+    if (next) {
+      visitId = newVisit(); started = false; lastScreen = null;
+      send("app_admin_session");
+      start();
+    }
+    return adminTesting;
   }
   doc.addEventListener("visibilitychange", () => {
     if (doc.visibilityState === "hidden") { lastHiddenAt = Date.now(); return; }
@@ -84,7 +97,7 @@
     }
     lastHiddenAt = 0;
   });
-  win.SmokeAnalytics = { start, screen, action, setAdmin };
+  win.SmokeAnalytics = { start, screen, action, setAdmin, setAdminTesting };
   // Record the opening independently of app.js or account initialization.
   start();
 })(window, document);

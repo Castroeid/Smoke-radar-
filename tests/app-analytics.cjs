@@ -67,3 +67,32 @@ test("server limits per-device traffic",async()=>{
  for(let i=10;i<70;i++){const res=response();await handler(request({...sample,event_id:id(i)}),res);assert.equal(res.code,200);}
  const limited=response();await handler(request({...sample,event_id:id(70)}),limited);assert.equal(limited.code,429);
 });
+
+test("admin testing is explicit, marked, and stops on toggle or sign-out",()=>{
+ const {a,sent}=setup();
+ assert.equal(a.setAdminTesting(true),false);
+ a.setAdmin(true);
+ a.action("recipe","created");assert.equal(sent.length,2);
+ assert.equal(a.setAdminTesting(true),true);
+ a.screen("saved");a.action("saved","recipe_opened");
+ assert.deepEqual(sent.slice(2).map(e=>e.body.event),["app_admin_session","app_opened","app_feature","app_feature"]);
+ assert.ok(sent.slice(2).every(e=>e.body.admin_test===true&&e.body.visit_id===sent[2].body.visit_id));
+ assert.notEqual(sent[0].body.visit_id,sent[2].body.visit_id);
+ a.setAdminTesting(false);a.action("recipe","created");assert.equal(sent.length,6);
+ a.setAdmin(false);a.screen("preferences");
+ assert.ok(sent.slice(6).every(e=>e.body.admin_test===undefined));
+});
+test("admin testing cannot override privacy settings",()=>{
+ for(const options of [{internal:true},{gpc:true},{dnt:true},{optOut:true}]){
+  const {a,sent}=setup(options);a.setAdmin(true);assert.equal(a.setAdminTesting(true),false);
+  a.screen("saved");a.action("saved","recipe_opened");assert.equal(sent.length,0);
+ }
+});
+test("server accepts saved recipe opens and forwards an explicit test marker only",async()=>{
+ const payload={...sample,event:"app_feature",feature:"saved",action:"recipe_opened",admin_test:true};
+ assert.ok(validate(payload));assert.equal(validate({...payload,admin_test:"true"}),null);
+ const calls=[];const handler=makeAppActivityHandler({logger,fetcher:async(_url,opts)=>{calls.push(JSON.parse(opts.body));return {ok:true,json:async()=>({status:1})}}});
+ const res=response();await handler(request(payload),res);
+ assert.equal(res.code,200);assert.equal(calls[0].properties.admin_test,true);
+ assert.equal(calls[0].properties.action,"recipe_opened");
+});
