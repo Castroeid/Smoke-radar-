@@ -1,0 +1,24 @@
+name: Dependency security audit
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Production vulnerability report
+        run: npm audit --omit=dev --audit-level=high
+      - name: Regression tests with locked dependencies
+        run: node --test tests/cut-photo.cjs tests/app-analytics.cjs test/admin-feature-report.test.js test/screen-refresh-posthog.test.js
