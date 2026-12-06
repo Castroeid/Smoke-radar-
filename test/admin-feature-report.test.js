@@ -26,9 +26,12 @@ test("query ranges and admin filters are fixed and yesterday excludes today",()=
   for(const range of ["today","yesterday","7d","30d","all"]) {
     assert.match(featureQuery(range,false),/app_admin_session/);
     assert.doesNotMatch(featureQuery(range,true),/app_admin_session/);
+    assert.match(featureQuery(range,false),/properties.admin_test/);
+    assert.doesNotMatch(featureQuery(range,true),/properties.admin_test/);
   }
   assert.match(featureQuery("yesterday",false),/timestamp < toStartOfDay/);
   assert.match(featureQuery("30d",false),/INTERVAL 29 DAY/);
+  assert.match(featureQuery("7d",false),/\('saved','recipe_opened'\)/);
   assert.throws(()=>featureQuery("invalid",false));
   assert.throws(()=>featureQuery("__proto__",false));
 });
