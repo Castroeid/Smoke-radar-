@@ -513,11 +513,11 @@ function renderAdminDashboard() {
     ["expert",tr("שאל את המומחה","Ask the expert"),["submitted","answered"]],
     ["hot",tr("רדאר טרנדים","Trend radar"),["topic_opened","video_opened"]],
     ["saved",tr("מתכונים שמורים","Saved recipes"),["saved"]],
-    ["cutPhoto",tr("זיהוי נתח","Cut identification"),["analysis_requested","analyzed"]],
+    ["cutPhoto",tr("זיהוי נתח","Cut identification"),["analysis_requested","analyzed","result_uncertain","confirmed","corrected","candidate_selected","rejected","analysis_failed"]],
     ["shopping",tr("רשימת קניות","Shopping list"),["checked","copied"]],
     ["account",tr("התחברות","Sign-in"),["login_completed"]]
   ];
-  const labels = {created:tr("נוצרו","Created"),searched:tr("חיפושים מוצלחים","Successful searches"),maps_opened:tr("פתיחת מפות","Maps opened"),copied:tr("העתקות","Copies"),submitted:tr("שאלות","Questions"),answered:tr("תשובות","Answers"),topic_opened:tr("נושאים","Topics"),video_opened:tr("סרטונים","Videos"),saved:tr("שמירות","Saves"),analysis_requested:tr("בקשות","Requests"),analyzed:tr("תוצאות","Results"),checked:tr("סימון מצרכים","Items checked"),login_completed:tr("התחברויות","Sign-ins")};
+  const labels = {created:tr("נוצרו","Created"),searched:tr("חיפושים מוצלחים","Successful searches"),maps_opened:tr("פתיחת מפות","Maps opened"),copied:tr("העתקות","Copies"),submitted:tr("שאלות","Questions"),answered:tr("תשובות","Answers"),topic_opened:tr("נושאים","Topics"),video_opened:tr("סרטונים","Videos"),saved:tr("שמירות","Saves"),analysis_requested:tr("בקשות","Requests"),analyzed:tr("תוצאות","Results"),result_uncertain:tr("זיהוי לא ודאי","Uncertain"),confirmed:tr("אישורי משתמש","User confirmations"),corrected:tr("תיקונים","Corrections"),candidate_selected:tr("בחירת חלופה","Candidate selections"),rejected:tr("דחיות","Rejections"),analysis_failed:tr("ניתוחים שנכשלו","Analysis failures"),checked:tr("סימון מצרכים","Items checked"),login_completed:tr("התחברויות","Sign-ins")};
   const featureCount = (key,action) => app ? (app.features?.[key]?.[action]?.today ?? 0) : "—";
   const status = adminDashboardLoading ? tr("מעדכן נתונים…","Refreshing…") : d?.status === "ok" ? tr("נתוני PostHog אומתו","PostHog data verified") : d?.status === "partial" ? tr("חלק מהנתונים אינם זמינים","Some analytics are unavailable") : d?.status === "stale" ? tr("לא ניתן לרענן — מוצגת מדידה קודמת","Refresh failed — prior data shown") : d?.status === "not_configured" ? tr("חיבור הקריאה ל-PostHog טרם הוגדר בשרת","PostHog server read access is not configured") : tr("נתונים אינם זמינים כרגע","Data is currently unavailable");
   el.content.innerHTML = '<section class="card admin-dashboard" dir="'+(he?"rtl":"ltr")+'">'+
